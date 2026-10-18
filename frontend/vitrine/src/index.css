@@ -2,3 +2,9 @@
 
 /* A identidade compartilhada com a landing é carregada por /css/site.css.
    Este arquivo fica reservado às utilidades compiladas da aplicação React. */
+
+.admin-registration { margin-bottom: 2rem; }
+.admin-registration form { max-width: 36rem; margin-top: 1.5rem; }
+.admin-registration fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+.admin-registration small { display: block; margin-top: .5rem; }
+.admin-registration form > p { margin-top: 1rem; }

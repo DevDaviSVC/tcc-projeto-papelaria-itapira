@@ -17,17 +17,26 @@ const { default: app } = await import("../app.js");
 const { getAuthConfig } = await import("../config/auth.js");
 const { default: adminModel } = await import("../models/adminModel.js");
 const admin = { id: 1, username: "admin", password_hash: await bcrypt.hash("test-password", 10) };
+const createdAdmins = [];
 let server, baseUrl, databaseFailure = false, adminExists = true;
 const queries = [];
 const originalQuery = pool.query;
 pool.query = async (sql, parameters) => {
     queries.push({ sql, parameters });
     if (databaseFailure) throw new Error("sensitive database detail");
-    if (sql.includes("password_hash")) {
-        return { rows: adminExists && parameters[0] === admin.username ? [admin] : [] };
+    const admins = [...(adminExists ? [admin] : []), ...createdAdmins];
+    if (sql.startsWith("INSERT INTO public.admins")) {
+        if (admins.some((entry) => entry.username === parameters[0])) return { rows: [] };
+        const created = { id: createdAdmins.length + 2, username: parameters[0], password_hash: parameters[1], created_at: new Date().toISOString() };
+        createdAdmins.push(created);
+        return { rows: [{ id: created.id, username: created.username, created_at: created.created_at }] };
     }
-    return { rows: adminExists && String(parameters[0]) === String(admin.id)
-        ? [{ id: admin.id, username: admin.username }] : [] };
+    if (sql.includes("WHERE username = $1")) {
+        const found = admins.find((entry) => entry.username === parameters[0]);
+        return { rows: found ? [sql.includes("password_hash") ? found : { id: found.id }] : [] };
+    }
+    const found = admins.find((entry) => String(parameters[0]) === String(entry.id));
+    return { rows: found ? [{ id: found.id, username: found.username }] : [] };
 };
 before(async () => {
     server = app.listen(0, "127.0.0.1");
@@ -198,6 +207,128 @@ test("falha de banco retorna 500 sem expor detalhes", async () => {
             assert.deepEqual(await response.json(), { error: "Erro interno do servidor" });
         }
     } finally { databaseFailure = false; }
+});
+
+const register = (body, token) => fetch(`${baseUrl}/admin/admins`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+    body: JSON.stringify(body),
+});
+
+test("administrador autenticado cadastra outro com hash bcrypt e ambos continuam podendo entrar", async () => {
+    const existingLogin = await login({ username: admin.username, password: "test-password" });
+    assert.equal(existingLogin.status, 200);
+    const { token } = await existingLogin.json();
+    const password = "nova-senha-segura";
+    const response = await register({ username: "  Maria.teste-2_  ", password, role: "superadmin" }, token);
+    assert.equal(response.status, 201);
+    assert.equal(response.headers.get("cache-control"), "no-store");
+    const body = await response.json();
+    const stored = createdAdmins.find((entry) => entry.username === "Maria.teste-2_");
+    assert.deepEqual(body, { admin: { id: stored.id, username: stored.username, created_at: stored.created_at } });
+    assert.notEqual(stored.password_hash, password);
+    assert.equal(await bcrypt.compare(password, stored.password_hash), true);
+    const insert = queries.findLast((query) => query.sql.startsWith("INSERT"));
+    assert.deepEqual(insert.parameters, [stored.username, stored.password_hash]);
+    assert.match(insert.sql, /VALUES \(\$1, \$2\)/);
+    assert.match(insert.sql, /ON CONFLICT \(username\) DO NOTHING/);
+    assert.doesNotMatch(insert.sql.split("RETURNING")[1], /password_hash/);
+    assert.equal(insert.sql.includes(password), false);
+    const newLogin = await login({ username: stored.username, password });
+    assert.equal(newLogin.status, 200);
+    const newBody = await newLogin.json();
+    const payload = jwt.verify(newBody.token, process.env.JWT_SECRET);
+    assert.equal(payload.id, stored.id);
+    assert.equal(payload.role, "admin");
+    assert.equal(payload.password_hash, undefined);
+    assert.equal(payload.password, undefined);
+    assert.deepEqual(await (await me(newBody.token)).json(), { admin: { id: stored.id, username: stored.username } });
+    // Uma conta recém-criada tem a mesma autorização para cadastrar outra.
+    assert.equal((await register({ username: "third-admin", password }, newBody.token)).status, 201);
+    assert.equal((await login({ username: stored.username, password: "incorrect" })).status, 401);
+    assert.equal((await login({ username: admin.username, password: "test-password" })).status, 200);
+    assert.equal((await me(token)).status, 200);
+});
+
+test("cadastro rejeita JWT ausente, inválido, expirado e administrador removido sem inserir dados", async () => {
+    const body = { username: "unauthorized", password: "test-password" };
+    const count = createdAdmins.length;
+    for (const token of [undefined, "invalid", sign({}, { expiresIn: -1 }), sign({ role: "customer" })]) {
+        assert.equal((await register(body, token)).status, 401);
+    }
+    adminExists = false;
+    try { assert.equal((await register(body, sign())).status, 401); }
+    finally { adminExists = true; }
+    assert.equal(createdAdmins.length, count);
+});
+
+test("nenhuma rota pública permite cadastro", async () => {
+    for (const route of ["/register", "/auth/register", "/auth/admins"]) {
+        const response = await fetch(baseUrl + route, {
+            method: "POST", headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ username: "public-admin", password: "test-password" }),
+        });
+        assert.equal(response.status, 404);
+    }
+});
+
+test("cadastro valida campos, formato, limite real de username e limites da senha", async () => {
+    const invalid = [undefined, null, [], {}, { username: 123 },
+        ...["", "  ", "ab", "a".repeat(51), "two words", "josé", ".admin", "a@b", "' OR 1=1 --"].map(username => ({ username, password: "test-password" })),
+        ...[undefined, 123, {}, "", "1234567", "        ", "x".repeat(73), "á".repeat(37), "😀".repeat(7)].map(password => ({ username: "valid-user", password }))];
+    for (const body of invalid) {
+        const start = queries.length;
+        const response = await register(body, sign());
+        assert.equal(response.status, 400, JSON.stringify(body));
+        // JSON null é rejeitado pelo parser antes do middleware; os demais passam só pela autenticação.
+        assert.equal(queries.length - start, body === null ? 0 : 1);
+    }
+    for (const [username, password] of [["a".repeat(50), "á".repeat(36)], ["min", "12345678"]]) {
+        assert.equal((await register({ username, password }, sign())).status, 201);
+        assert.equal((await login({ username, password })).status, 200);
+    }
+});
+
+test("username duplicado retorna 409 sem alterar a senha existente", async () => {
+    const hash = admin.password_hash;
+    const count = createdAdmins.length;
+    const response = await register({ username: " admin ", password: "different-password" }, sign());
+    assert.equal(response.status, 409);
+    assert.deepEqual(await response.json(), { error: "Já existe um administrador com esse usuário." });
+    assert.equal(createdAdmins.length, count);
+    assert.equal(admin.password_hash, hash);
+});
+
+test("cadastros concorrentes do mesmo username retornam 201 e 409", async () => {
+    const body = { username: "concurrent-admin", password: "test-password" };
+    const responses = await Promise.all([register(body, sign()), register(body, sign())]);
+    assert.deepEqual(responses.map(response => response.status).sort(), [201, 409]);
+    assert.equal(createdAdmins.filter(entry => entry.username === body.username).length, 1);
+});
+
+test("conflito detectado somente no INSERT também retorna 409", async () => {
+    const originalExists = adminModel.existsByUsername;
+    adminModel.existsByUsername = async () => false;
+    try {
+        assert.equal((await register({ username: "admin", password: "test-password" }, sign())).status, 409);
+    } finally { adminModel.existsByUsername = originalExists; }
+});
+
+test("falha inesperada na inserção retorna 500 sem dados internos", async () => {
+    const originalCreate = adminModel.create;
+    adminModel.create = async () => { throw new Error("sensitive insert detail"); };
+    try {
+        const response = await register({ username: "failed-admin", password: "test-password" }, sign());
+        assert.equal(response.status, 500);
+        assert.deepEqual(await response.json(), { error: "Erro interno do servidor" });
+    } finally { adminModel.create = originalCreate; }
+});
+
+test("model parametriza a verificação de existência", async () => {
+    const input = "' OR 1=1 --";
+    assert.equal(await adminModel.existsByUsername(input), false);
+    assert.equal(queries.at(-1).sql.includes(input), false);
+    assert.deepEqual(queries.at(-1).parameters, [input]);
 });
 
 test("configuração JWT exige segredo forte e expiração positiva, aceitando variável antiga", () => {

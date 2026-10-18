@@ -3,6 +3,7 @@ import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import useCatalog from "../hooks/useCatalog";
 import CatalogState from "../components/CatalogState";
+import AdminRegistration from "../components/AdminRegistration";
 import { clearToken } from "../services/auth";
 import { formatPrice } from "../utils/format";
 
@@ -48,6 +49,7 @@ export default function Admin({ admin }) {
           Sair da conta <Icon name="logout" />
         </button>
       </div>
+      <AdminRegistration />
       {!catalog ? (
         <CatalogState error={error} />
       ) : (

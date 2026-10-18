@@ -17,4 +17,22 @@ const findById = async (id) => {
     return result.rows[0];
 };
 
-export default { findByUsername, findById };
+const existsByUsername = async (username) => {
+    const result = await pool.query(
+        "SELECT id FROM public.admins WHERE username = $1",
+        [username]
+    );
+    return result.rows.length > 0;
+};
+
+const create = async (username, passwordHash) => {
+    const result = await pool.query(
+        `INSERT INTO public.admins (username, password_hash) VALUES ($1, $2)
+         ON CONFLICT (username) DO NOTHING
+         RETURNING id, username, created_at`,
+        [username, passwordHash]
+    );
+    return result.rows[0];
+};
+
+export default { findByUsername, findById, existsByUsername, create };

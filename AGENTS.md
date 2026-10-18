@@ -90,6 +90,48 @@ Rotas administrativas devem exigir autenticação.
 O frontend deve acessar os dados através da API Node,
 não diretamente através do banco de dados.
 
+## Papéis administrativos
+
+O sistema deve suportar múltiplos administradores, utilizando dois papéis:
+
+- `OWNER`: administrador principal da loja;
+- `ADMIN`: administrador comum.
+
+Deve existir apenas um `OWNER`, destinado ao proprietário da loja.
+
+O primeiro `OWNER` pode ser criado manualmente no banco de dados.
+
+### Cadastro de novos administradores
+
+O cadastro de administradores não deve ser público.
+
+Somente um usuário autenticado com papel `OWNER` pode criar novos administradores.
+
+Novos administradores devem ser criados diretamente com papel:
+
+`ADMIN`
+
+Usuários `ADMIN` não podem criar outros administradores nem alterar papéis administrativos.
+
+### Segurança
+
+A autorização deve ser validada obrigatoriamente no backend.
+
+Não confiar apenas no frontend para restringir funcionalidades.
+
+Ao criar um administrador:
+
+- validar os campos recebidos;
+- impedir duplicidade de email/username;
+- utilizar bcrypt para gerar o hash da senha;
+- nunca armazenar senha em texto puro;
+- nunca retornar o password hash;
+- utilizar queries parametrizadas.
+
+O JWT deve permitir identificar o administrador autenticado e seu papel, ou o backend deve recuperar essa informação de forma segura antes de autorizar operações.
+
+Não implementar cadastro público de administradores.
+
 ## Entrega da aplicação React
 
 O projeto utiliza uma arquitetura híbrida entre páginas estáticas e React.
