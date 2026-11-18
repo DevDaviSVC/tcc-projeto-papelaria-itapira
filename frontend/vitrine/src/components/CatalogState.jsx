@@ -1,6 +1,6 @@
-export default function CatalogState({ error }) {
+export default function CatalogState({ error, onRetry }) {
   return <div className="empty-state" role={error ? 'alert' : 'status'}>
-    <p>{error || 'Carregando produtos…'}</p>
-    {error && <button className="button button-quiet" onClick={() => window.location.reload()}>Tentar novamente</button>}
+    <p>{error?.message || error || 'Carregando produtos…'}</p>
+    {error && onRetry && <button className="button button-quiet" onClick={onRetry}>Tentar novamente</button>}
   </div>;
 }

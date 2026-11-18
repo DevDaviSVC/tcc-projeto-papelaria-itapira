@@ -1,169 +1,138 @@
-# Deploy da DEMO no Render
+﻿# Deploy no Render — administração OWNER/ADMIN
 
-## 1. Alterações realizadas
+## Antes de publicar
 
-Preparação para um único Web Service Node/Express. O servidor respeita `PORT` e
-escuta em `0.0.0.0`. Home, API e assets continuam no Express; o fallback React ficou
-limitado às áreas React. O build usa `RENDER_EXTERNAL_URL` automaticamente para SEO,
-salvo quando `VITE_SITE_URL` é informado. Node limitado à linha 22.
+1. Confira o projeto ativo no Supabase, em **Connect → Session pooler**.
+2. Execute o procedimento `api/sql/admin-roles.sql` no SQL Editor. Ele preserva
+   as contas e hashes. Se houver mais de uma conta e nenhum OWNER, preencha
+   `app.owner_id` com o ID do proprietário existente antes de executar.
+3. Configure as variáveis e execute `npm run db:check --prefix api`.
+4. Publique esta versão somente após confirmar a coluna `role` e um único OWNER.
 
-Mantidos o Session Pooler existente, SSL com certificado validado, JWT/bcrypt,
-catálogo demonstrativo, build e pré-renderização atuais. Nenhuma migração ou
-alteração de dados/políticas foi realizada. O utilitário de hash deixou de ter uma
-senha de exemplo fixa; ele usa `GENERATED_PASSWORD` somente quando executado localmente.
+A mudança do banco não roda automaticamente no build ou na inicialização.
+Não há cadastro público nem rota para alterar papéis. O endpoint de cadastro é
+`POST /admin/admins`, exclusivo de OWNER. Os demais administradores recebem 403.
 
-Validação local: instalação limpa dos dois projetos, build, lint e 20 testes
-aprovados. Express iniciado com `NODE_ENV=production` e `PORT=10000`, sem Vite,
-conectado ao Supabase real com SSL. Home, páginas React, assets, autenticação
-rejeitando login inválido e endpoints protegidos foram conferidos por HTTP.
-As credenciais locais conhecidas não foram encontradas nos arquivos versionados
-nem nas diferenças dos nove commits existentes. Isso não substitui a conferência
-do que será enviado ao Git. O login com a conta real deve ser ensaiado por você.
+## Configuração do serviço
 
-## 2. Arquivos criados/modificados
+Use um **Web Service Node**, com a raiz do repositório como Root Directory
+(campo vazio). O projeto usa Node 22 em `.node-version`.
 
-- Criados: `render.yaml`, `.node-version`, `DEPLOY.md`.
-- Modificados: `.gitignore`, `api/app.js`, `api/server.js`,
-  `api/tests/auth.test.js`, `api/utils/generatePassword.js`,
-  `frontend/vitrine/vite.config.js`.
-
-## 3. Variáveis no Render
-
-Obrigatórias/configuradas para esta aplicação:
-
-```text
-NODE_ENV
-DB_HOST
-DB_PORT
-DB_NAME
-DB_USER
-DB_PASSWORD
-DB_SSL_CA_PATH
-JWT_SECRET
-```
-
-Opcionais:
-
-```text
-JWT_EXPIRES_IN
-VITE_WHATSAPP_NUMBER
-VITE_SITE_URL
-```
-
-Use `NODE_ENV=production`. Copie os parâmetros do **Session Pooler** do projeto
-atual no Supabase, em **Connect**, preservando a porta 5432. A configuração local
-já usa essa modalidade compatível com IPv4; não é necessário introduzir
-`DATABASE_URL` nem trocar o banco. Nunca use a senha do administrador no lugar
-da senha do PostgreSQL. O JWT exige um segredo aleatório de pelo menos 32 caracteres;
-a expiração padrão é `1h`.
-
-Defina `DB_SSL_CA_PATH=/etc/secrets/prod-ca-2021.crt`. O arquivo precisa ser
-cadastrado no painel, conforme o item 7; não basta definir o caminho.
-
-`VITE_WHATSAPP_NUMBER` é o número público com país e DDD. Sem ele, o botão abre o
-contato da Home. `VITE_SITE_URL` só é necessário para substituir a URL automática
-do Render, por exemplo ao usar domínio próprio. Essas variáveis entram no build:
-ao mudá-las, faça **Save, rebuild, and deploy**. Nunca coloque segredos em `VITE_*`.
-
-`PORT` e `RENDER_EXTERNAL_URL` são fornecidas pelo Render; não copie `PORT=3000`
-do ambiente local. `VITE_API_TARGET` é apenas para o proxy de desenvolvimento.
-`GENERATED_PASSWORD` não é necessária no Web Service.
-
-## 4. Build Command
-
-Execute a partir da raiz do repositório:
+**Build Command:**
 
 ```sh
-npm ci --prefix api && npm ci --prefix frontend/vitrine --include=dev && npm run build --prefix frontend/vitrine && npm test --prefix api
+npm ci --prefix api && npm ci --prefix frontend/vitrine --include=dev && npm run build --prefix frontend/vitrine && npm test --prefix api && npm test --prefix frontend/vitrine
 ```
 
-`--include=dev` instala o Vite e as ferramentas de build mesmo com ambiente de
-produção. Os testes usam banco simulado; não precisam do certificado real durante
-o build. O build gera os arquivos nos diretórios já usados pelo Express, sem cópia
-manual. O aviso de `/css/site.css` externo ao Vite é esperado: o Express o serve.
-
-## 5. Start Command
+**Start Command:**
 
 ```sh
 npm start --prefix api
 ```
 
-Não use `npm run dev`, `vite` ou `vite preview` em produção.
+**Health Check Path:** `/health`.
 
-## 6. Root Directory
+O Express escuta em `0.0.0.0` e usa `process.env.PORT`; o Render fornece essa
+variável. Ele entrega Home, API, assets e páginas React. Não execute Vite ou
+`vite preview` em produção. O frontend precisa do build e da pré-renderização.
 
-**Deixe vazio**, usando a raiz do repositório. Não selecione `api`, pois o build
-também precisa de `frontend/vitrine`. O arquivo `.node-version` seleciona Node 22;
-o ambiente local validado usa 22.14.0. O Render pode instalar um patch mais recente
-da mesma linha.
+## Variáveis e certificado
 
-## 7. Criar o Web Service
+Configure em **Environment**:
 
-1. Revise, faça commit e envie as alterações ao repositório que será conectado.
-   Não envie `.env`, certificado, `node_modules`, `dist` ou `dist-ssr`.
-2. No Render, selecione **New → Web Service**, conecte o repositório e selecione
-   a branch contendo estas mudanças. Use a linguagem **Node**, raiz vazia e os
-   comandos acima. Selecione uma região próxima ao banco e o plano desejado.
-3. Cadastre as variáveis do item 3. Em **Environment → Secret Files**, adicione
-   o arquivo `prod-ca-2021.crt`, colando o conteúdo do certificado CA baixado nas
-   configurações SSL do Supabase (o mesmo certificado usado localmente).
-   Não envie chave privada. O certificado será montado em `/etc/secrets/`.
-4. Se a tela inicial ainda não permitir adicionar o arquivo, crie o serviço,
-   adicione-o imediatamente em **Environment** e faça um novo deploy. A primeira
-   inicialização falhará com segurança enquanto o certificado estiver ausente.
-5. Use `/` como Health Check Path. Aguarde o deploy terminar.
+- `NODE_ENV`: modo de produção.
+- `DATABASE_URL`: URL PostgreSQL do Session pooler, copiada de Connect. Codifique
+  caracteres reservados da senha na URL. Nunca coloque esse valor em `VITE_*`.
+- `DB_SSL_CA_PATH`: caminho do certificado CA montado como Secret File.
+- `JWT_SECRET`: segredo aleatório forte, com pelo menos 32 caracteres.
+- `JWT_EXPIRES_IN`: duração da sessão; o padrão é uma hora.
 
-`render.yaml` registra a mesma configuração e oferece a alternativa **New →
-Blueprint**. Os segredos marcados com `sync: false` são preenchidos por você no
-painel; o Secret File continua sendo um passo manual. Não foi criado nenhum
-serviço externo automaticamente.
+`DATABASE_URL` tem precedência. Se ela estiver ausente ou vazia, a configuração
+anterior com `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER` e `DB_PASSWORD` continua
+aceita. Não é necessário apagar as variáveis antigas de um serviço existente.
 
-## 8. Conferir os logs
+Em **Environment → Secret Files**, cadastre `prod-ca-2021.crt` com o certificado
+CA do Supabase. Configure `DB_SSL_CA_PATH=/etc/secrets/prod-ca-2021.crt`.
+Não desative a validação TLS. A URL não deve conter parâmetros como `ssl=false`,
+`sslmode=disable`, `sslcert` ou `sslrootcert`; a aplicação controla SSL pela CA.
 
-O build deve mostrar `HTML gerado para 13 páginas públicas` e os 20 testes sem
-falhas. Na inicialização, procure:
+Variáveis opcionais do frontend: `VITE_SITE_URL`, `VITE_WHATSAPP_NUMBER`.
+`RENDER_EXTERNAL_URL` é usada automaticamente como origem pública do SEO quando
+`VITE_SITE_URL` não foi definida. Ao alterar variáveis `VITE_*`, refaça o build.
+`VITE_API_TARGET` pertence somente ao desenvolvimento.
 
-```text
-Banco conectado. Servidor ligado na porta ...!
-```
+O pool `pg` limita cada processo a cinco conexões, com timeouts e encerramento
+em SIGINT/SIGTERM. O Session pooler na porta 5432 é compatível com um backend
+persistente que precisa conectar por IPv4. Consulte os limites do projeto ao
+adicionar réplicas do serviço.
 
-A porta será a fornecida pelo Render. Esse log aparece somente depois do `SELECT 1`
-com SSL. Confirme também o estado **Live** e a resposta da Home.
+`render.yaml` registra essa configuração. Em serviços existentes, confira
+manualmente Settings e Environment: editar o YAML não garante que o painel
+seja atualizado se o serviço não for gerenciado por Blueprint.
 
-Se falhar: certificado ausente exige revisar o Secret File/caminho; `28P01` exige
-revisar usuário e senha do banco; timeout exige conferir host do Session Pooler,
-disponibilidade do projeto e eventuais restrições de rede existentes. Não desative
-a validação SSL para contornar o problema. Nunca compartilhe os valores dos secrets.
+## Verificação no painel e no navegador
 
-## 9. URLs para testar e limitações
+1. Em **Settings**, confira Root Directory, Build Command, Start Command e
+   Health Check Path. Em **Environment**, confira as variáveis e o Secret File.
+2. Depois de aplicar o SQL e configurar a conexão, execute **Manual Deploy →
+   Deploy latest commit** (ou reconstrua após alterações nas variáveis).
+3. Nos logs de build, procure a geração do HTML e os testes sem falhas.
+4. Nos logs de execução, procure `Banco conectado. Servidor ligado na porta ...!`.
+   Esse log só aparece após `SELECT 1`. Confirme o status **Live**.
+5. Acesse `https://SEU-SERVICO.onrender.com/health`: deve retornar HTTP 200 e
+   `{"status":"ok","database":"connected"}`. HTTP 503 significa indisponibilidade
+   do banco. A resposta não mostra credenciais nem dados dos administradores.
+6. Acesse `/`, `/vitrine`, `/product/ID_EXISTENTE`, `/login` e `/admin`, usando
+   o ID numérico de um produto retornado por `/products`.
+   Atualize cada página diretamente. `/admin/me` sem token deve retornar 401.
+7. Entre com a conta existente do proprietário e clique em **Cadastrar novo administrador**.
+   A página `/admin/new` deve abrir; confira também seu acesso direto e atualização.
+   Cadastre somente um administrador real necessário à loja; não crie contas
+   descartáveis de produção. Ao entrar como ADMIN, o formulário não deve aparecer
+   e `POST /admin/admins` com seu token deve retornar 403.
+8. Confirme `/sitemap.xml` com a origem pública e a ausência de admin/login.
 
-Substitua a origem pela URL exibida no painel:
+`/health` confirma conexão, mas não substitui a verificação da tabela e dos
+papéis. Se o plano disponibilizar Shell, rode `npm run db:check --prefix api`;
+caso contrário, confirme o SQL no Supabase e o login no serviço publicado.
 
-```text
-https://SEU-SERVICO.onrender.com/
-https://SEU-SERVICO.onrender.com/vitrine
-https://SEU-SERVICO.onrender.com/product/caderno-sonho-neon
-https://SEU-SERVICO.onrender.com/admin
-https://SEU-SERVICO.onrender.com/sitemap.xml
-```
+## Falhas e logs
 
-Abra `/admin` em uma janela sem sessão: deve ir para `/login`. Entre com sua conta
-existente e confirme o painel, logout e atualização direta das páginas. Confira
-se o sitemap usa a origem pública, sem `localhost`. `/admin/me` sem token deve
-retornar 401; uma URL desconhecida deve retornar 404. Nenhuma URL pública foi
-criada por esta tarefa; o endereço real será conhecido após criar o serviço.
+- Erro de tenant/user no pooler: confira se o projeto está ativo e copie novamente
+  host, porta e usuário de **Connect → Session pooler**. Não monte o host por conta
+  própria. Confira o sufixo do projeto no usuário sem compartilhar credenciais.
+- `28P01`: confira usuário/senha do PostgreSQL.
+- `CONFIGURATION_ERROR`: confira variáveis obrigatórias e o caminho da CA.
+- Erros TLS: confira o certificado; não use `rejectUnauthorized: false`.
+- Timeout: confira disponibilidade do projeto e restrições de rede.
+- `42703` no login: confira a aplicação do SQL que adiciona `role`.
 
-Limitações da DEMO: catálogo estático, CRUD ainda não implementado e imagens de
-produtos externas. Mudanças no catálogo exigem novo build. A conferência desta
-tarefa foi automatizada/HTTP; não houve revisão visual em navegador nem login
-manual com a conta real. O serviço Free dorme após 15 minutos sem tráfego e pode
-levar cerca de um minuto para voltar: abra e teste o site antes da apresentação.
-A conexão verificada é local; a rede específica do Render só será validada no deploy.
+No Supabase, confira os logs do PostgreSQL/pooler no horário da falha e os
+Security Advisors. Confirme que `public.admins` continua protegida por RLS e
+sem políticas públicas que exponham contas. JWT e papéis desta aplicação são
+implementados na API Node, não no Supabase Auth.
 
-Fontes: [deploy Express](https://render.com/docs/deploy-node-express-app),
-[porta e host](https://render.com/docs/web-services#port-binding),
-[Secret Files](https://render.com/docs/configure-environment-variables#secret-files),
-[Node](https://render.com/docs/node-version),
-[variáveis automáticas](https://render.com/docs/environment-variables),
-[limitações Free](https://render.com/docs/free),
-[conexão Supabase](https://supabase.com/docs/guides/database/connecting-to-postgres).
+## Resultado desta validação
+
+- Build React e lint passaram; testes da API e do formulário passaram.
+- O SQL e o fluxo completo foram validados com PostgreSQL local, TLS e Express
+  em produção, incluindo o processo real `server.js`, sem Vite.
+- Após reativar o projeto Supabase, a conexão TLS e a leitura da tabela passaram.
+  O SQL de papéis foi aplicado: há exatamente um OWNER e o índice único está válido.
+  A conta existente manteve id, username, hash e data. RLS está habilitada, sem políticas.
+  `/health` retornou 200; login inválido e acessos anônimos retornaram 401.
+  Com JWT temporário de teste, `/admin/me` retornou OWNER e cadastro duplicado retornou
+  409. Nenhuma conta de teste foi criada. O login válido com senha real deve ser
+  conferido pelo proprietário, pois a senha atual não estava disponível localmente.
+- Não havia URL pública nem credenciais Render disponíveis no ambiente. Não foi
+  testada a rede do Render nem declarado que o serviço publicado está saudável.
+- O registro acima corresponde à etapa de autenticação. O CRUD e o catálogo
+  público dinâmico foram implementados posteriormente. Confira o
+  [README do frontend](frontend/vitrine/README.md) e a
+  [preparação de produtos e Storage](api/PRODUCTS_API.md) antes de publicar.
+  Configure também as variáveis do Storage no serviço; elas não estão declaradas
+  no Blueprint atual. Alterações de produtos aparecem em novas consultas, sem deploy.
+
+Referências oficiais: [conexão Supabase](https://supabase.com/docs/guides/database/connecting-to-postgres),
+[SSL no pg](https://node-postgres.com/features/ssl),
+[deploy Express no Render](https://render.com/docs/deploy-node-express-app).

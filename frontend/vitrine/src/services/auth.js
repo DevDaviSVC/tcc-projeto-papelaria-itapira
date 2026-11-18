@@ -42,6 +42,10 @@ export async function createAdmin(username, password) {
     throw error;
   }
   const body = await response.json();
-  if (!response.ok) throw new Error(body.error || 'Não foi possível cadastrar o administrador. Tente novamente.');
+  if (!response.ok) {
+    const error = new Error(body.error || 'Não foi possível cadastrar o administrador. Tente novamente.');
+    error.status = response.status;
+    throw error;
+  }
   return body.admin;
 }

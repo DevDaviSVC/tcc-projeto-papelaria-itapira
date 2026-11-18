@@ -5,11 +5,11 @@ import ProductCard from "../components/ProductCard";
 import CatalogState from "../components/CatalogState";
 
 export default function Showcase() {
-  const { catalog, error } = useCatalog();
+  const { catalog, error, reload } = useCatalog();
   const [params, setParams] = useSearchParams();
   const category = params.get("cat") || "todos";
   const query = params.get("q") || "";
-  const sort = params.get("sort") || "featured";
+  const sort = ['price-low', 'price-high'].includes(params.get('sort')) ? params.get('sort') : 'newest';
   const updateFilter = (key, value, replace = false) => {
     const next = new URLSearchParams(params);
     if (value) next.set(key, value);
@@ -34,7 +34,7 @@ export default function Showcase() {
       ? a.price - b.price
       : sort === "price-high"
         ? b.price - a.price
-        : Number(b.featured) - Number(a.featured),
+        : b.id - a.id,
   );
 
   return (
@@ -58,7 +58,9 @@ export default function Showcase() {
         </span>
       </div>
       {!catalog ? (
-        <CatalogState error={error} />
+        <CatalogState error={error} onRetry={reload} />
+      ) : !catalog.products.length ? (
+        <div className="empty-state"><h2>Nenhum produto cadastrado</h2><p>Nosso catálogo está sendo atualizado. Volte em breve ou converse com a loja.</p><a className="text-link" href="/#contact">Falar com a loja</a><button className="button button-quiet" onClick={reload}>Atualizar produtos</button></div>
       ) : (
         <div className="catalog-layout">
           <aside className="catalog-sidebar">
@@ -105,7 +107,7 @@ export default function Showcase() {
                   value={sort}
                   onChange={(event) => updateFilter("sort", event.target.value)}
                 >
-                  <option value="featured">Destaques</option>
+                  <option value="newest">Mais recentes</option>
                   <option value="price-low">Menor preço</option>
                   <option value="price-high">Maior preço</option>
                 </select>
@@ -117,6 +119,7 @@ export default function Showcase() {
                 ? "produto encontrado"
                 : "produtos encontrados"}
             </p>
+            <button className="text-link catalog-refresh" onClick={reload}>Atualizar produtos</button>
             <div id="productsGrid" className="product-grid">
               {products.map((product) => (
                 <ProductCard key={product.id} product={product} />
@@ -138,8 +141,7 @@ export default function Showcase() {
         </div>
       )}
       <p className="notice">
-        Catálogo de demonstração do projeto. Consulte preços e disponibilidade
-        com a loja.
+        Consulte a disponibilidade dos produtos com a loja. A compra é combinada pelo WhatsApp.
       </p>
     </main>
   );

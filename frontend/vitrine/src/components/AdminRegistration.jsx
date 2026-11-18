@@ -8,10 +8,11 @@ export default function AdminRegistration() {
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
   const [sessionExpired, setSessionExpired] = useState(false);
+  const [accessDenied, setAccessDenied] = useState(false);
 
   async function handleSubmit(event) {
     event.preventDefault();
-    if (submitting.current) return;
+    if (submitting.current || sessionExpired || accessDenied) return;
     const form = event.currentTarget;
     const username = form.elements.username.value.trim();
     const password = form.elements.password.value;
@@ -37,6 +38,7 @@ export default function AdminRegistration() {
       setSuccess(`Administrador ${admin.username} cadastrado com sucesso. Ele já pode entrar com a nova conta.`);
     } catch (error) {
       setSessionExpired(error.status === 401);
+      setAccessDenied(error.status === 403);
       setError(error instanceof TypeError ? 'Não foi possível conectar ao servidor. Tente novamente.' : error.message);
     } finally {
       // Senhas ficam somente nos inputs e são limpas após cada tentativa enviada à API.
@@ -49,9 +51,9 @@ export default function AdminRegistration() {
 
   return <section className="table-panel admin-registration" aria-labelledby="admin-registration-title">
     <div className="section-heading"><h2 id="admin-registration-title">Cadastrar administrador</h2></div>
-    <p>Crie uma conta para outra pessoa administrar a papelaria.</p>
+    <p>Crie uma conta ADMIN para outra pessoa administrar a papelaria. Somente o proprietário pode cadastrar administradores.</p>
     <form onSubmit={handleSubmit} aria-busy={pending}>
-      <fieldset disabled={pending || sessionExpired}>
+      <fieldset disabled={pending || sessionExpired || accessDenied}>
         <legend className="visually-hidden">Dados do novo administrador</legend>
         <div className="field">
           <label htmlFor="new-admin-username">Usuário</label>

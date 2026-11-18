@@ -5,6 +5,9 @@ import Showcase from './pages/Showcase';
 import Product from './pages/Product';
 import Login from './pages/Login';
 import Admin from './pages/Admin';
+import NewAdmin from './pages/NewAdmin';
+import AdminProducts from './pages/AdminProducts';
+import AdminProductEditor from './pages/AdminProductEditor';
 import NotFound from './pages/NotFound';
 
 function LegacyProduct() {
@@ -21,6 +24,10 @@ export default function App() {
       <Route path="/product" element={<LegacyProduct />} />
       <Route path="/login" element={<Login />} />
       <Route path="/admin" element={<RequireAdmin>{(admin) => <Admin admin={admin} />}</RequireAdmin>} />
+      <Route path="/admin/new" element={<RequireAdmin>{(admin) => <NewAdmin admin={admin} />}</RequireAdmin>} />
+      <Route path="/admin/catalog" element={<RequireAdmin>{() => <AdminProducts />}</RequireAdmin>} />
+      <Route path="/admin/catalog/new" element={<RequireAdmin>{() => <AdminProductEditor />}</RequireAdmin>} />
+      <Route path="/admin/catalog/:id/edit" element={<RequireAdmin>{() => <AdminProductEditor />}</RequireAdmin>} />
       <Route path="*" element={<NotFound />} />
     </Route>
   </Routes>;

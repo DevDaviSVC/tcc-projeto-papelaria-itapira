@@ -27,7 +27,7 @@ try {
     process.on('SIGINT', shutdown);
     process.on('SIGTERM', shutdown);
 } catch (error) {
-    console.error('Servidor não iniciado: falha na configuração ou conexão com o banco.', error.code || error.message);
+    console.error('Servidor não iniciado: falha na configuração ou conexão com o banco.', error.code || 'CONFIGURATION_ERROR');
     await pool.end();
     process.exitCode = 1;
 }

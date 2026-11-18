@@ -6,9 +6,9 @@ O Express acessa o PostgreSQL do Supabase usando `pg`. O frontend deve acessar a
 
 1. Instale as dependências na pasta `api` com `npm ci`.
 2. Se ainda não existir `.env`, copie `.env.example` para `.env` e preencha os parâmetros do Session pooler disponíveis em **Connect** no Supabase. Preserve um `.env` existente.
-3. Use a senha do banco em `DB_PASSWORD`, entre aspas. Não use o hash de senha do administrador.
+3. Prefira `DATABASE_URL` com a URL PostgreSQL do **Session pooler**, disponível em **Connect**. Ela tem precedência sobre as variáveis `DB_*`. Caracteres reservados na senha devem ser codificados na URL. A configuração antiga com `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER` e `DB_PASSWORD` continua aceita quando `DATABASE_URL` está vazia. Não use a senha do administrador como senha do banco.
 4. Baixe o certificado em **Database → Settings → SSL Configuration**. Salve como `prod-ca-2021.crt` na raiz do projeto ou configure `DB_SSL_CA_PATH`. Caminhos relativos são resolvidos a partir de `api`, independentemente do diretório de execução.
-5. Execute `npm run db:check`. O comando executa somente `SELECT 1`, valida o certificado TLS e encerra a conexão.
+5. Aplique o procedimento de papéis descrito abaixo antes de iniciar esta versão. Execute `npm run db:check`: faz `SELECT 1`, lê `id`/`role` de uma conta e verifica que há exatamente um OWNER, sem imprimir identificadores ou secrets.
 6. Execute `npm run dev` para desenvolvimento ou `npm start` para execução normal.
 
 O servidor só começa a atender após confirmar a conexão. O pool usa até cinco conexões, com limites de espera e encerramento em SIGINT/SIGTERM. O teste não cria tabelas nem modifica dados. Inclua o certificado no ambiente de publicação; não desative a validação TLS.
@@ -17,7 +17,7 @@ Erros comuns: `28P01` indica falha de autenticação; `SELF_SIGNED_CERT_IN_CHAIN
 
 ## Estrutura observada
 
-- `admins`: `id` (integer, chave primária com sequência), `username` (varchar(50), NOT NULL, UNIQUE), `password_hash` (text, NOT NULL), `created_at` (timestamp, padrão CURRENT_TIMESTAMP).
+- `admins`: `id` (integer, chave primária com sequência), `username` (varchar(50), NOT NULL, UNIQUE), `password_hash` (text, NOT NULL), `created_at` (timestamp, padrão CURRENT_TIMESTAMP) e `role` (`OWNER` ou `ADMIN`, NOT NULL, padrão `ADMIN`). Estrutura conferida no Supabase após aplicar o SQL de papéis.
 - `products`: `id`, `name`, `description`, `price`, `image`, `created_at`, `updated_at`.
 
 ## Login do administrador
@@ -59,14 +59,19 @@ Para consultar o administrador autenticado, envie `GET /admin/me` com o cabeçal
 Authorization: Bearer <token recebido no login>
 ```
 
-A resposta contém somente `{ "admin": { "id": 1, "username": "seu-usuario" } }`
-(o tipo de `id` acompanha o banco). Todas as rotas sob `/admin` passam pelo middleware,
+A resposta contém somente `{ "admin": { "id": 1, "username": "seu-usuario", "role": "OWNER" } }`
+(o tipo de `id` acompanha o banco). Os endpoints da API sob `/admin` passam pelo middleware,
 incluindo o roteador de produtos em `/admin/products`, ainda sem endpoints de CRUD.
 O middleware valida assinatura HS256, emissor, destinatário, expiração e papel de
-administrador, além de confirmar que o cadastro ainda existe no banco.
+administrador, além de confirmar que o cadastro ainda existe no banco. O papel atual
+é consultado no banco a cada requisição. Um JWT antigo com OWNER não mantém esse
+privilégio se o cadastro passar a ADMIN. Tokens legados com `role: "admin"` continuam
+válidos até expirarem, mas também dependem do papel atual do banco. O HTML público
+de `/admin` contém apenas a interface inicial de verificação de sessão.
 
 - `400`: campos inválidos ou JSON malformado.
 - `401`: credenciais incorretas ou token ausente, inválido ou expirado.
+- `403`: administrador autenticado sem permissão OWNER para cadastrar contas.
 - `413`: corpo da requisição acima de 16 KB.
 - `500`: erro interno, sem detalhes do banco na resposta.
 
@@ -77,11 +82,17 @@ expirar, salvo remoção do administrador ou troca do segredo. A autenticação 
 
 ## Cadastro de administradores
 
-O painel `/admin` oferece o formulário **Cadastrar administrador**. Ele envia
+O painel `/admin` oferece ao OWNER o botão **Cadastrar novo administrador**, que
+navega pelo React Router para `/admin/new`. Essa página exclusiva de OWNER contém
+o formulário e um link para voltar ao dashboard. ADMIN é redirecionado ao painel;
+visitantes sem sessão são encaminhados ao login. O formulário envia
 `POST /admin/admins` com `Authorization: Bearer <token>` e JSON contendo somente
 `username` e `password`. A confirmação de senha existe apenas no frontend.
-O middleware JWT existente protege a operação antes do controller; não há rota
-pública de cadastro. A conta recém-criada pode fazer login e cadastrar outras contas.
+O middleware JWT e `requireOwner` protegem a operação antes do controller; não há
+rota pública de cadastro. A conta recém-criada sempre recebe `ADMIN`, pode fazer
+login, mas não pode cadastrar outras contas. Um `role` enviado pelo cliente não
+altera o papel gravado: o SQL insere explicitamente `ADMIN`. O formulário não é
+renderizado para ADMIN e é desabilitado se a API retornar 403.
 
 - Username: espaços nas extremidades são removidos; de 3 a 50 caracteres ASCII,
   começando com letra ou número, permitindo também ponto, hífen e sublinhado.
@@ -89,8 +100,8 @@ pública de cadastro. A conta recém-criada pode fazer login e cadastrar outras 
 - Senha: pelo menos 8 caracteres Unicode e no máximo 72 bytes UTF-8; não pode
   conter apenas espaços. Não é aparada nem normalizada. Não há regra de composição.
 - A API gera bcrypt com custo 10, usando o padrão já adotado no projeto.
-- Sucesso: `201`, com `{ "admin": { "id": 2, "username": "novo.admin", "created_at": "..." } }`.
-- Erros: `400` para dados inválidos, `401` para autenticação inválida, `409` para
+- Sucesso: `201`, com `{ "admin": { "id": 2, "username": "novo.admin", "role": "ADMIN", "created_at": "..." } }`.
+- Erros: `400` para dados inválidos, `401` para autenticação inválida, `403` para ADMIN, `409` para
   username duplicado e `500` para falha inesperada, sem detalhes internos.
 
 O model usa parâmetros e `ON CONFLICT (username) DO NOTHING`, protegendo também
@@ -99,17 +110,51 @@ senha, hash ou novo token; a sessão de quem cadastrou permanece a mesma.
 No formulário, senhas não são armazenadas em estado React nem no armazenamento
 do navegador; os campos de senha são limpos após cada tentativa enviada à API.
 
-A inspeção do banco em 25/09/2026 confirmou a restrição `admins_username_key`
-(`UNIQUE (username)`), a estrutura acima e RLS habilitada sem políticas públicas.
-Nenhuma alteração SQL ou migração foi necessária. Não foi adicionado nome ou
-e-mail, pois username já identifica a conta e atende ao escopo.
+A inspeção do Supabase confirmou `admins_username_key` (`UNIQUE (username)`) e
+RLS habilitada sem políticas públicas. Não foi adicionado e-mail: username
+continua sendo o identificador único, conforme o modelo existente.
+
+## Preparação do OWNER existente
+
+Execute [sql/admin-roles.sql](sql/admin-roles.sql) no SQL Editor do Supabase antes
+de publicar esta API. O procedimento é transacional, adiciona `role`, restringe
+os valores e cria um índice único parcial que impede dois OWNERs.
+
+- Com exatamente uma conta, ela vira OWNER sem alterar id, username, hash ou data.
+- Com várias contas e nenhum OWNER, escolha explicitamente o proprietário e
+  preencha a linha comentada `SET LOCAL app.owner_id` com seu ID antes de executar.
+  Sem essa escolha, o procedimento aborta, sem promover alguém arbitrariamente.
+- Se já há um OWNER, ele é preservado. As outras contas ficam como ADMIN.
+- Não há endpoint de alteração de papéis nem de exclusão do OWNER. O índice
+  garante no máximo um OWNER; o procedimento exige um, e o cadastro não pode removê-lo.
+- Não execute esse SQL automaticamente no start/build. Aplique-o de maneira
+  controlada, confirme `npm run db:check` e depois publique o código.
+
+Após a reativação do projeto, o SQL foi aplicado no Supabase em transação. A conta
+existente tornou-se OWNER, preservando id, username, hash e data de criação.
+`db:check` confirmou conexão TLS, leitura da tabela e exatamente um OWNER.
+A autorização foi verificada com JWT temporário de teste e a duplicidade retornou
+409, sem criar contas. O login válido com a senha real ainda precisa de teste pelo
+proprietário: a senha atual não estava disponível nas credenciais locais.
 
 Para uma instalação sem administradores, gere o hash com
 `node utils/generatePassword.js`, definindo `GENERATED_PASSWORD` apenas no ambiente
 local, e insira manualmente o primeiro registro com username e hash pelo acesso
 controlado ao banco. Omita id e created_at para usar os padrões do banco. Não
 grave a senha em SQL ou no repositório. Nas instalações que já possuem uma conta,
-preserve-a e use o painel autenticado para os próximos cadastros.
+preserve-a, aplique o procedimento de OWNER e use seu painel para os próximos cadastros.
+
+## Saúde e produção
+
+`GET /health` executa `SELECT 1` e retorna 200 com
+`{"status":"ok","database":"connected"}` ou 503 com
+`{"status":"error","database":"unavailable"}`. Não inclui detalhes internos
+e usa `Cache-Control: no-store`. Esse endpoint confirma conectividade, não o
+esquema de admins; use `npm run db:check` para verificar tabela e OWNER.
+
+O pool limita-se a cinco conexões por processo, usa timeouts e valida o certificado
+TLS. Parâmetros da URL não podem desativar SSL nem substituir `DB_SSL_CA_PATH`.
+Use o Session pooler na porta 5432 para o backend persistente no Render.
 
 ## Testes
 
@@ -118,10 +163,27 @@ Os testes de páginas exigem o HTML gerado e também verificam SEO, 404 e redire
 Os testes usam HTTP local, bcrypt e JWT reais, substituindo somente
 as consultas ao banco, sem depender das credenciais do Supabase. Cobrem login, validação
 de entrada, consultas parametrizadas, acesso protegido, tokens inválidos e falhas do banco.
-Também verificam cadastro autenticado, bloqueio sem JWT, ausência de cadastro
+Também verificam cadastro por OWNER, ADMIN recebendo 403, papel atual prevalecendo
+sobre JWT antigo, health check e configuração de DATABASE_URL/SSL, bloqueio sem JWT, ausência de cadastro
 público, limites de username/senha, duplicidade e concorrência, persistência de
 hash bcrypt, respostas seguras e login das contas nova e original. O banco é
 simulado em memória; esses testes não criam contas no banco real.
 
+Execute também `npm test --prefix frontend/vitrine` a partir da raiz: renderiza
+o painel e verifica a ausência do formulário para ADMIN, sem dependências extras.
+
+`npm run test:integration` em `api` é uma validação opcional com PostgreSQL local
+real, TLS e `server.js` em `NODE_ENV=production`. Exige banco vazio chamado
+`admin_validation` em localhost, `LOCAL_TEST_DATABASE_URL` e `LOCAL_TEST_CA_PATH`.
+Não lê `.env` para escolher o banco de teste, recusa hosts remotos e remove a tabela
+que criou ao terminar. Valida o SQL, preservação da conta original, unicidade de
+OWNER, páginas, login, cadastro, hash, duplicidade e 401/403. Nunca aponte esse
+comando para o banco da aplicação. As senhas de teste são aleatórias em memória.
+
 Referências: [conexão PostgreSQL no Supabase](https://supabase.com/docs/guides/database/connecting-to-postgres)
 e [assinatura e verificação com jsonwebtoken](https://github.com/auth0/node-jsonwebtoken#readme).
+# CRUD de produtos
+
+Consulte [PRODUCTS_API.md](PRODUCTS_API.md) para endpoints, corpos das requisições,
+migration segura, configuração do Supabase Storage, tratamento de imagens e testes.
+Esta etapa não altera a interface React.

@@ -1,4 +1,5 @@
 import PageMetadata from './PageMetadata';
+import CatalogProvider from './CatalogProvider';
 import Icon from './Icon';
 import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
@@ -9,7 +10,7 @@ export default function SiteLayout() {
   const { pathname } = useLocation();
   useEffect(() => { window.scrollTo(0, 0); }, [pathname]);
 
-  return <>
+  return <CatalogProvider key={pathname} pathname={pathname}>
     <PageMetadata />
     <a className="skip-link" href="#main">Pular para o conteúdo</a>
     <header className="site-header" onKeyDown={(event) => {
@@ -33,10 +34,10 @@ export default function SiteLayout() {
     <footer className="site-footer"><div className="container">
       <div className="footer-grid">
         <div><a className="brand" href="/">Papelaria Itapira</a><p>Sua referência em materiais escolares e papelaria em Itapira. Qualidade, variedade e atendimento que faz a diferença.</p></div>
-        <div><h3>Explore a loja</h3><nav className="footer-links" aria-label="Produtos"><Link to="/vitrine">Todos os produtos</Link><Link to="/vitrine?cat=cadernos">Cadernos e agendas</Link><Link to="/vitrine?cat=arte">Arte e pintura</Link></nav></div>
+        <div><h3>Explore a loja</h3><nav className="footer-links" aria-label="Produtos"><Link to="/vitrine">Todos os produtos</Link><Link to="/vitrine?q=caderno">Cadernos e agendas</Link><Link to="/vitrine?q=arte">Arte e pintura</Link></nav></div>
         <div><h3>Conte com a gente</h3><nav className="footer-links" aria-label="Institucional"><a href="/#about">Nossa história</a><a href="/#contact">Fale conosco</a><Link to="/admin">Área administrativa</Link></nav></div>
       </div>
       <div className="footer-bottom"><span>© Papelaria Itapira. Todos os direitos reservados.</span><span>Feito para estudar, criar e imaginar.</span></div>
     </div></footer>
-  </>;
+  </CatalogProvider>;
 }

@@ -5,9 +5,12 @@ import { getMetadata } from '../utils/metadata';
 
 export default function PageMetadata() {
   const { pathname } = useLocation();
-  const { catalog } = useCatalog();
+  const { catalog, product, productLoading, productError } = useCatalog();
   useEffect(() => {
-    const metadata = getMetadata(pathname, catalog);
+    const isProduct = /^\/product\/[^/]+\/?$/.test(pathname);
+    if (isProduct && productLoading) return;
+    const metadata = getMetadata(productError && isProduct ? '/404' : pathname, product ? { products: [product] } : catalog);
+    if (productError && isProduct) metadata.url = getMetadata(pathname, null).url;
     document.title = metadata.title;
     const values = {
       description: metadata.description, robots: metadata.noindex ? 'noindex, nofollow' : 'index, follow',
@@ -39,6 +42,6 @@ export default function PageMetadata() {
       script.textContent = JSON.stringify(metadata.structuredData);
       document.head.append(script);
     }
-  }, [pathname, catalog]);
+  }, [pathname, catalog, product, productLoading, productError]);
   return null;
 }

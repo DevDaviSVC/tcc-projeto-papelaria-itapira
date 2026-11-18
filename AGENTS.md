@@ -197,6 +197,95 @@ Manter a seguinte separação:
 
 Não transformar todo o projeto em uma SPA React sem uma justificativa arquitetural explícita.
 
+## Gerenciamento de produtos
+
+O sistema deve possuir gerenciamento completo de produtos através da área administrativa React.
+
+### Operações CRUD
+
+O sistema deve permitir:
+
+- CREATE: cadastrar novos produtos;
+- READ: listar e consultar produtos;
+- UPDATE: editar informações existentes;
+- DELETE: excluir produtos.
+
+As operações de criação, edição e exclusão devem ser permitidas somente a usuários autenticados com papel `OWNER` ou `ADMIN`.
+
+A consulta pública aos produtos não deve exigir autenticação.
+
+Todas as permissões devem ser verificadas no backend.
+
+### Estrutura dos produtos
+
+Respeitar a estrutura existente da tabela de produtos no PostgreSQL.
+
+Priorizar campos adequados ao catálogo da papelaria, como:
+
+- identificador único;
+- nome;
+- descrição;
+- preço;
+- imagem principal;
+- categoria, caso já exista ou seja necessária.
+
+Não adicionar campos ou funcionalidades desnecessários sem justificativa.
+
+Valores monetários devem utilizar tipos apropriados para precisão decimal no banco, evitando erros de arredondamento.
+
+### Imagens dos produtos
+
+Cada produto deve possuir somente uma imagem principal.
+
+As imagens não devem ser armazenadas diretamente como dados binários no PostgreSQL.
+
+Priorizar armazenamento persistente compatível com o ambiente de produção, reutilizando a solução já existente.
+
+Caso ainda não exista uma solução apropriada, considerar Supabase Storage, priorizando baixo custo e simplicidade.
+
+Não depender de arquivos enviados para o armazenamento temporário do Render, pois podem ser perdidos em reinicializações e novos deploys.
+
+Validar formato, tamanho e tipo dos arquivos enviados.
+
+### Integração com a vitrine
+
+A vitrine React deve consumir os produtos dinamicamente através da API Express.
+
+O PostgreSQL deve ser a fonte única de dados dos produtos.
+
+Produtos cadastrados ou atualizados na administração devem ser refletidos na vitrine através de novas consultas à API, sem necessidade de alterar manualmente os componentes React ou realizar novo deploy.
+
+Evitar dados de produtos hardcoded, exceto mocks utilizados em testes.
+
+### Validação e segurança
+
+- Validar dados obrigatórios no backend.
+- Rejeitar preços inválidos ou negativos.
+- Utilizar queries SQL parametrizadas.
+- Tratar adequadamente produtos inexistentes.
+- Não expor credenciais privilegiadas no frontend.
+- Não confiar exclusivamente nas validações do React.
+- Exigir confirmação antes da exclusão de produtos.
+
+### Boas práticas
+
+- Reutilizar componentes React quando apropriado.
+- Evitar duplicação de formulários e lógica de API.
+- Manter interfaces responsivas e acessíveis.
+- Preservar a identidade visual existente.
+- Utilizar ícones conforme as diretrizes do projeto.
+- Preservar o funcionamento das rotas React e Express.
+- Evitar alterações desnecessárias no banco de dados.
+- Utilizar migrations para mudanças estruturais.
+- Criar testes automatizados para as operações CRUD.
+- Não executar testes destrutivos no banco de produção.
+
+### Escopo
+
+O gerenciamento de produtos não deve incluir checkout ou processamento de pagamentos.
+
+A compra continuará sendo direcionada ao WhatsApp da papelaria.
+
 ## Diretrizes
 
 Priorizar:

@@ -12,6 +12,8 @@ import adminRoutes from "./routes/admin/admin.js";
 import authenticateAdmin from "./middlewares/authMiddleware.js";
 import publicRoutes, { sendNotFound } from "./routes/public/static/public.js";
 import authRoutes from "./routes/auth/auth.js";
+import productRoutes from './routes/public/products.js';
+import HttpError from './utils/httpError.js';
 
 // Instanciando servidor express
 const app = express();
@@ -29,6 +31,7 @@ app.get('/index.html', (req, res) => res.redirect(301, '/'));
 app.use(express.static(path.join(__dirname, 'public')));
 app.use("/", publicRoutes);
 app.use("/auth", authRoutes);
+app.use('/products', productRoutes);
 
 app.use("/admin", authenticateAdmin, adminRoutes);
 
@@ -43,6 +46,7 @@ app.use((req, res, next) => {
 
 app.use((error, req, res, next) => {
     if (res.headersSent) return next(error);
+    if (error instanceof HttpError) return res.status(error.status).json({ error: error.message });
     if (error.type === "entity.parse.failed") {
         return res.status(400).json({ error: "JSON inválido" });
     }

@@ -7,6 +7,7 @@ import jwt from "jsonwebtoken";
 
 // O pool é substituído abaixo: nenhum teste unitário conecta ao banco real.
 Object.assign(process.env, {
+    DATABASE_URL: "",
     DB_HOST: "localhost", DB_PORT: "5432", DB_NAME: "test", DB_USER: "test", DB_PASSWORD: "test",
     DB_SSL_CA_PATH: fileURLToPath(import.meta.url),
     JWT_SECRET: "test-secret-only-012345678901234567890123456789",
@@ -16,7 +17,7 @@ const { default: pool } = await import("../config/database.js");
 const { default: app } = await import("../app.js");
 const { getAuthConfig } = await import("../config/auth.js");
 const { default: adminModel } = await import("../models/adminModel.js");
-const admin = { id: 1, username: "admin", password_hash: await bcrypt.hash("test-password", 10) };
+const admin = { id: 1, username: "admin", role: "OWNER", password_hash: await bcrypt.hash("test-password", 10) };
 const createdAdmins = [];
 let server, baseUrl, databaseFailure = false, adminExists = true;
 const queries = [];
@@ -24,19 +25,21 @@ const originalQuery = pool.query;
 pool.query = async (sql, parameters) => {
     queries.push({ sql, parameters });
     if (databaseFailure) throw new Error("sensitive database detail");
+    if (sql === 'SELECT 1') return { rows: [{ '?column?': 1 }] };
+    if (sql.includes('FROM public.products')) return { rows: [{ id: 1, name: 'Caderno de teste', description: 'Produto usado apenas em testes.', price: '12.30', category: 'Escolar', image: null }] };
     const admins = [...(adminExists ? [admin] : []), ...createdAdmins];
     if (sql.startsWith("INSERT INTO public.admins")) {
         if (admins.some((entry) => entry.username === parameters[0])) return { rows: [] };
-        const created = { id: createdAdmins.length + 2, username: parameters[0], password_hash: parameters[1], created_at: new Date().toISOString() };
+        const created = { id: createdAdmins.length + 2, username: parameters[0], role: 'ADMIN', password_hash: parameters[1], created_at: new Date().toISOString() };
         createdAdmins.push(created);
-        return { rows: [{ id: created.id, username: created.username, created_at: created.created_at }] };
+        return { rows: [{ id: created.id, username: created.username, role: created.role, created_at: created.created_at }] };
     }
     if (sql.includes("WHERE username = $1")) {
         const found = admins.find((entry) => entry.username === parameters[0]);
         return { rows: found ? [sql.includes("password_hash") ? found : { id: found.id }] : [] };
     }
     const found = admins.find((entry) => String(parameters[0]) === String(entry.id));
-    return { rows: found ? [{ id: found.id, username: found.username }] : [] };
+    return { rows: found ? [{ id: found.id, username: found.username, role: found.role }] : [] };
 };
 before(async () => {
     server = app.listen(0, "127.0.0.1");
@@ -59,10 +62,10 @@ test("Express entrega landing, assets e rotas React sem interceptar a API", asyn
     const home = await fetch(baseUrl);
     assert.equal(home.status, 200);
     assert.match(await home.text(), /heroSlideshow/);
-    for (const asset of ['/css/site.css', '/js/home.js', '/assets/data/catalog.json']) {
+    for (const asset of ['/css/site.css', '/js/home.js', '/js/home-products.js']) {
         assert.equal((await fetch(baseUrl + asset)).status, 200);
     }
-    for (const route of ['/admin', '/login', '/vitrine', '/product/caderno-sonho-neon']) {
+    for (const route of ['/admin', '/admin/new', '/admin/catalog', '/admin/catalog/new', '/admin/catalog/1/edit', '/login', '/vitrine', '/product/1']) {
         const response = await fetch(baseUrl + route);
         assert.equal(response.status, 200, `${route}: execute o build do frontend antes dos testes`);
         assert.match(await response.text(), /id="root"/);
@@ -86,21 +89,22 @@ test("Express entrega landing, assets e rotas React sem interceptar a API", asyn
     assert.match(await reactNotFound.text(), /id="root"/);
 });
 
-test('páginas públicas entregam conteúdo e SEO sem executar JavaScript', async () => {
+test('páginas públicas entregam estrutura e metadados; produtos reais são carregados pela API', async () => {
     const titles = new Set();
-    for (const route of ['/', '/vitrine', '/product/caderno-sonho-neon']) {
+    for (const route of ['/', '/vitrine', '/product/1']) {
         const response = await fetch(baseUrl + route);
         const html = await response.text();
         const markup = html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '');
-        assert.match(markup, /Caderno Sonho Neon/);
-        assert.match(markup, /<h1[\s>]/);
+        assert.doesNotMatch(markup, /Caderno Sonho Neon|catalog-data/);
+        if (route === '/product/1') assert.match(markup, /Caderno de teste/);
+        else assert.match(markup, /<h1[\s>]/);
         assert.match(markup, /name="description"/);
         assert.match(markup, /property="og:title"/);
         assert.match(markup, /rel="canonical"/);
         titles.add(markup.match(/<title>(.*?)<\/title>/)[1]);
     }
     assert.equal(titles.size, 3);
-    for (const route of ['/admin', '/login']) {
+    for (const route of ['/admin', '/admin/new', '/admin/catalog', '/admin/catalog/new', '/admin/catalog/1/edit', '/login']) {
         const response = await fetch(baseUrl + route);
         assert.match(response.headers.get('x-robots-tag'), /noindex/);
         assert.match(await response.text(), /name="robots" content="noindex, nofollow"/);
@@ -113,12 +117,12 @@ test('páginas públicas entregam conteúdo e SEO sem executar JavaScript', asyn
     const sitemap = await fetch(`${baseUrl}/sitemap.xml`);
     assert.equal(sitemap.status, 200);
     const xml = await sitemap.text();
-    assert.match(xml, /\/product\/caderno-sonho-neon<\/loc>/);
+    assert.match(xml, /\/product\/1<\/loc>/);
     assert.doesNotMatch(xml, /\/admin|\/login/);
     const robots = await fetch(`${baseUrl}/robots.txt`);
     assert.equal(robots.status, 200);
     assert.match(await robots.text(), /Sitemap: https?:\/\//);
-    const product = await fetch(`${baseUrl}/product/caderno-sonho-neon`);
+    const product = await fetch(`${baseUrl}/product/1`);
     const html = await product.text();
     for (const match of html.matchAll(/(?:src|href)="(\/app-assets\/[^"#]+)"/g)) {
         assert.equal((await fetch(baseUrl + match[1])).status, 200, match[1]);
@@ -127,7 +131,7 @@ test('páginas públicas entregam conteúdo e SEO sem executar JavaScript', asyn
 });
 function sign(payload = {}, options = {}, secret = process.env.JWT_SECRET) {
     const config = getAuthConfig();
-    return jwt.sign({ id: 1, username: "admin", role: "admin", ...payload }, secret, {
+    return jwt.sign({ id: 1, username: "admin", role: "OWNER", ...payload }, secret, {
         subject: "1", expiresIn: "1h", algorithm: "HS256",
         issuer: config.issuer, audience: config.audience, ...options,
     });
@@ -140,11 +144,11 @@ test("login gera JWT e libera /admin/me sem expor o hash", async () => {
     const body = await response.json();
     const payload = jwt.verify(body.token, process.env.JWT_SECRET);
     assert.equal(payload.exp - payload.iat, 3600);
-    assert.equal(payload.role, "admin");
+    assert.equal(payload.role, "OWNER");
     assert.equal(payload.password_hash, undefined);
     const profile = await me(body.token);
     assert.equal(profile.status, 200);
-    assert.deepEqual(await profile.json(), { admin: { id: 1, username: "admin" } });
+    assert.deepEqual(await profile.json(), { admin: { id: 1, username: "admin", role: "OWNER" } });
 });
 
 for (const body of [undefined, {}, null, [], { username: 1, password: "x" },
@@ -215,22 +219,22 @@ const register = (body, token) => fetch(`${baseUrl}/admin/admins`, {
     body: JSON.stringify(body),
 });
 
-test("administrador autenticado cadastra outro com hash bcrypt e ambos continuam podendo entrar", async () => {
+test("OWNER cria ADMIN com bcrypt; ambas as contas entram; ADMIN recebe 403 ao cadastrar", async () => {
     const existingLogin = await login({ username: admin.username, password: "test-password" });
     assert.equal(existingLogin.status, 200);
     const { token } = await existingLogin.json();
     const password = "nova-senha-segura";
-    const response = await register({ username: "  Maria.teste-2_  ", password, role: "superadmin" }, token);
+    const response = await register({ username: "  Maria.teste-2_  ", password, role: "OWNER" }, token);
     assert.equal(response.status, 201);
     assert.equal(response.headers.get("cache-control"), "no-store");
     const body = await response.json();
     const stored = createdAdmins.find((entry) => entry.username === "Maria.teste-2_");
-    assert.deepEqual(body, { admin: { id: stored.id, username: stored.username, created_at: stored.created_at } });
+    assert.deepEqual(body, { admin: { id: stored.id, username: stored.username, role: 'ADMIN', created_at: stored.created_at } });
     assert.notEqual(stored.password_hash, password);
     assert.equal(await bcrypt.compare(password, stored.password_hash), true);
     const insert = queries.findLast((query) => query.sql.startsWith("INSERT"));
     assert.deepEqual(insert.parameters, [stored.username, stored.password_hash]);
-    assert.match(insert.sql, /VALUES \(\$1, \$2\)/);
+    assert.match(insert.sql, /VALUES \(\$1, \$2, 'ADMIN'\)/);
     assert.match(insert.sql, /ON CONFLICT \(username\) DO NOTHING/);
     assert.doesNotMatch(insert.sql.split("RETURNING")[1], /password_hash/);
     assert.equal(insert.sql.includes(password), false);
@@ -239,15 +243,56 @@ test("administrador autenticado cadastra outro com hash bcrypt e ambos continuam
     const newBody = await newLogin.json();
     const payload = jwt.verify(newBody.token, process.env.JWT_SECRET);
     assert.equal(payload.id, stored.id);
-    assert.equal(payload.role, "admin");
+    assert.equal(payload.role, "ADMIN");
     assert.equal(payload.password_hash, undefined);
     assert.equal(payload.password, undefined);
-    assert.deepEqual(await (await me(newBody.token)).json(), { admin: { id: stored.id, username: stored.username } });
-    // Uma conta recém-criada tem a mesma autorização para cadastrar outra.
-    assert.equal((await register({ username: "third-admin", password }, newBody.token)).status, 201);
+    assert.deepEqual(await (await me(newBody.token)).json(), { admin: { id: stored.id, username: stored.username, role: 'ADMIN' } });
+    const count = createdAdmins.length;
+    assert.equal((await register({ username: "third-admin", password, role: 'OWNER' }, newBody.token)).status, 403);
+    assert.equal(createdAdmins.length, count);
     assert.equal((await login({ username: stored.username, password: "incorrect" })).status, 401);
     assert.equal((await login({ username: admin.username, password: "test-password" })).status, 200);
     assert.equal((await me(token)).status, 200);
+});
+
+test("papel atual do banco prevalece sobre JWT OWNER antigo ou legado", async () => {
+    const ownerToken = sign();
+    const legacyToken = sign({ role: 'admin' });
+    const count = createdAdmins.length;
+    admin.role = 'ADMIN';
+    try {
+        for (const token of [ownerToken, legacyToken]) {
+            assert.equal((await me(token)).status, 200);
+            const start = queries.length;
+            const response = await register({ username: 'forbidden', password: 'test-password' }, token);
+            assert.equal(response.status, 403);
+            assert.deepEqual(await response.json(), { error: 'Acesso negado. Somente o proprietário pode cadastrar administradores.' });
+            assert.equal(queries.length - start, 1);
+        }
+        assert.equal(createdAdmins.length, count);
+    } finally { admin.role = 'OWNER'; }
+    assert.equal((await me(legacyToken)).status, 200);
+});
+
+test("papel desconhecido no banco não autentica mesmo com JWT válido", async () => {
+    admin.role = 'INVALID';
+    try {
+        assert.equal((await me(sign())).status, 401);
+        assert.equal((await login({ username: admin.username, password: 'test-password' })).status, 401);
+    } finally { admin.role = 'OWNER'; }
+});
+
+test("health verifica o banco, desabilita cache e retorna 503 sem detalhes quando indisponível", async () => {
+    const healthy = await fetch(baseUrl + '/health');
+    assert.equal(healthy.status, 200);
+    assert.equal(healthy.headers.get('cache-control'), 'no-store');
+    assert.deepEqual(await healthy.json(), { status: 'ok', database: 'connected' });
+    databaseFailure = true;
+    try {
+        const failed = await fetch(baseUrl + '/health');
+        assert.equal(failed.status, 503);
+        assert.deepEqual(await failed.json(), { status: 'error', database: 'unavailable' });
+    } finally { databaseFailure = false; }
 });
 
 test("cadastro rejeita JWT ausente, inválido, expirado e administrador removido sem inserir dados", async () => {

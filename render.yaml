@@ -5,21 +5,13 @@ services:
     name: papelaria-itapira-demo
     runtime: node
     plan: free
-    buildCommand: npm ci --prefix api && npm ci --prefix frontend/vitrine --include=dev && npm run build --prefix frontend/vitrine && npm test --prefix api
+    buildCommand: npm ci --prefix api && npm ci --prefix frontend/vitrine --include=dev && npm run build --prefix frontend/vitrine && npm test --prefix api && npm test --prefix frontend/vitrine
     startCommand: npm start --prefix api
-    healthCheckPath: /
+    healthCheckPath: /health
     envVars:
       - key: NODE_ENV
         value: production
-      - key: DB_HOST
-        sync: false
-      - key: DB_PORT
-        value: "5432"
-      - key: DB_NAME
-        value: postgres
-      - key: DB_USER
-        sync: false
-      - key: DB_PASSWORD
+      - key: DATABASE_URL
         sync: false
       - key: DB_SSL_CA_PATH
         value: /etc/secrets/prod-ca-2021.crt

@@ -20,7 +20,7 @@ export async function createAdmin(req, res, next) {
         // A restrição UNIQUE também resolve cadastros concorrentes após a consulta inicial.
         if (!admin) return duplicate();
         return res.status(201).json({ admin: {
-            id: admin.id, username: admin.username, created_at: admin.created_at,
+            id: admin.id, username: admin.username, role: admin.role, created_at: admin.created_at,
         } });
     } catch (error) {
         return next(error);

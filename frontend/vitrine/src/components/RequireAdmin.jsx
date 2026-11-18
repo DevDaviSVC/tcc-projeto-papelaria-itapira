@@ -22,6 +22,6 @@ export default function RequireAdmin({ children }) {
   }, [attempt]);
   if (session.loading) return <main id="main" className="container section" role="status">Verificando acesso…</main>;
   if (session.error) return <main id="main" className="container section"><div className="empty-state" role="alert"><p>Não foi possível verificar sua sessão. Confira sua conexão.</p><button className="button" onClick={() => setAttempt(attempt + 1)}>Tentar novamente</button></div></main>;
-  if (!session.admin) return <Navigate to="/login" replace />;
+  if (!session.admin || !['OWNER', 'ADMIN'].includes(session.admin.role)) return <Navigate to="/login" replace />;
   return children(session.admin);
 }

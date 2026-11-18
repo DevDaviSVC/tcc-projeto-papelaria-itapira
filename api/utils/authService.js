@@ -11,7 +11,7 @@ async function login(username, password) {
 
   const passwordMatch = await bcrypt.compare(password, admin?.password_hash || dummyHash);
 
-  if (!admin || !passwordMatch) {
+  if (!admin || !passwordMatch || !["OWNER", "ADMIN"].includes(admin.role)) {
     throw new Error("INVALID_CREDENTIALS");
   }
 
@@ -20,7 +20,7 @@ async function login(username, password) {
     {
       id: admin.id,
       username: admin.username,
-      role: "admin",
+      role: admin.role,
     },
     config.secret,
     {

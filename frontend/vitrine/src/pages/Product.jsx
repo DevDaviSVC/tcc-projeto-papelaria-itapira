@@ -1,6 +1,5 @@
 import Icon from '../components/Icon';
-import { useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link } from "react-router-dom";
 import useCatalog from "../hooks/useCatalog";
 import ProductImage from "../components/ProductImage";
 import ProductCard from "../components/ProductCard";
@@ -8,52 +7,18 @@ import CatalogState from "../components/CatalogState";
 import { formatPrice, getContactLink } from "../utils/format";
 import NotFound from "./NotFound";
 
-function ProductGallery({ product }) {
-  const images = product.images?.length
-    ? product.images
-    : [product.image].filter(Boolean);
-  const [selected, setSelected] = useState(0);
-  return (
-    <div>
-      <ProductImage
-        key={images[selected] || product.id}
-        product={{ ...product, image: images[selected] }}
-        badge
-        priority
-      />
-      {images.length > 1 && (
-        <div className="thumbnail-row">
-          {images.map((image, index) => (
-            <button
-              key={image}
-              className={selected === index ? "active" : ""}
-              aria-label={`Ver imagem ${index + 1} de ${product.name}`}
-              aria-pressed={selected === index}
-              onClick={() => setSelected(index)}
-            >
-              <img src={image} alt="" />
-            </button>
-          ))}
-        </div>
-      )}
-    </div>
-  );
-}
-
 export default function Product() {
-  const { id } = useParams();
-  const { catalog, error } = useCatalog();
-  if (!catalog)
+  const { catalog, product, productError: error, productLoading, reload } = useCatalog();
+  if (error?.status === 404) return <NotFound />;
+  if (productLoading || error || !product)
     return (
       <main id="main" className="container section">
-        <CatalogState error={error} />
+        <CatalogState error={error} onRetry={reload} />
       </main>
     );
-  const product = catalog.products.find((item) => item.id === id);
-  if (!product) return <NotFound />;
   const contactLink = getContactLink(product);
-  const related = catalog.products
-    .filter((item) => item.id !== id && item.category === product.category)
+  const related = (catalog?.products || [])
+    .filter((item) => item.id !== product.id && item.category === product.category)
     .slice(0, 3);
   return (
     <main id="main" className="container">
@@ -65,13 +30,13 @@ export default function Product() {
         <span aria-current="page">{product.name}</span>
       </nav>
       <section className="product-detail">
-        <ProductGallery key={product.id} product={product} />
+        <ProductImage key={`${product.id}:${product.image}`} product={product} priority />
         <div className="product-details">
-          <Link className="eyebrow" to={`/vitrine?cat=${product.category}`}>
+          <Link className="eyebrow" to={`/vitrine?cat=${encodeURIComponent(product.category)}`}>
             {product.categoryLabel}
           </Link>
           <h1>{product.name}</h1>
-          <p>{product.description}</p>
+          <p>{product.description || 'Converse com a loja para saber mais sobre este produto.'}</p>
           <div className="price">{formatPrice(product.price)}</div>
           <p className="fine-print">
             Consulte a disponibilidade e o preço com a loja.
@@ -100,9 +65,7 @@ export default function Product() {
           </div>
         </div>
       </section>
-      <p className="notice">
-        Este produto faz parte do catálogo de demonstração do projeto.
-      </p>
+      <button className="text-link catalog-refresh" onClick={reload}>Atualizar produto</button>
       {related.length > 0 && (
         <section className="section">
           <div className="section-heading">

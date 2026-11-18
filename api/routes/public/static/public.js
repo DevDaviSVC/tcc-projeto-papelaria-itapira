@@ -1,10 +1,24 @@
 import express from 'express';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { checkDatabaseConnection } from '../../../config/database.js';
+import productModel from '../../../models/productModel.js';
+import { productId } from '../../../utils/productValidation.js';
+import { productHtml, sitemapXml } from '../../../services/publicPages.js';
 
 const router = express.Router();
 const publicDirectory = fileURLToPath(new URL('../../../public/', import.meta.url));
 const frontendDirectory = fileURLToPath(new URL('../../../../frontend/vitrine/dist/', import.meta.url));
+
+router.get('/health', async (req, res) => {
+  res.set('Cache-Control', 'no-store').set('X-Robots-Tag', 'noindex');
+  try {
+    await checkDatabaseConnection();
+    return res.json({ status: 'ok', database: 'connected' });
+  } catch {
+    return res.status(503).json({ status: 'error', database: 'unavailable' });
+  }
+});
 
 router.get('/', (req, res) => res.sendFile(path.join(publicDirectory, 'index.html')));
 router.use('/app-assets', express.static(path.join(frontendDirectory, 'app-assets')));
@@ -32,20 +46,42 @@ function sendBuildFile(res, next, relativePath, status = 200) {
   });
 }
 
-router.get(['/sitemap.xml', '/robots.txt'], (req, res, next) => sendBuildFile(res, next, req.path.slice(1)));
-router.get(['/login', '/admin'], (req, res, next) => {
+router.get('/robots.txt', (req, res, next) => sendBuildFile(res, next, 'robots.txt'));
+router.get('/sitemap.xml', async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  try { res.type('application/xml').send(await sitemapXml()); }
+  catch (error) {
+    console.error('SITEMAP_UNAVAILABLE', error.code || 'INTERNAL_ERROR');
+    res.status(503).set('Retry-After', '60').type('text').send('Sitemap temporariamente indisponível.');
+  }
+});
+router.get(['/login', '/admin', '/admin/new', '/admin/catalog', '/admin/catalog/new'], (req, res, next) => {
   res.set('X-Robots-Tag', 'noindex, nofollow');
   res.set('Cache-Control', 'no-store');
   sendBuildFile(res, next, `pages${req.path.replace(/\/$/, '')}.html`);
 });
-router.get('/vitrine', (req, res, next) => sendBuildFile(res, next, 'pages/vitrine.html'));
-router.get('/product/:id', (req, res, next) => {
-  if (!/^[a-z0-9-]+$/.test(req.params.id)) return sendNotFound(req, res, next);
-  res.sendFile(path.join(frontendDirectory, 'pages/product', `${req.params.id}.html`), (error) => {
-    if (!error) return;
-    if (error.code === 'ENOENT') return sendNotFound(req, res, next);
-    next(error);
-  });
+router.get('/vitrine', (req, res, next) => {
+  res.set('Cache-Control', 'no-store');
+  sendBuildFile(res, next, 'pages/vitrine.html');
+});
+// Only the editor UI uses this shell; /admin/products remains the protected API.
+router.get('/admin/catalog/:id/edit', (req, res, next) => {
+  res.set('X-Robots-Tag', 'noindex, nofollow').set('Cache-Control', 'no-store');
+  sendBuildFile(res, next, 'pages/admin/catalog.html');
+});
+router.get('/product/:id', async (req, res, next) => {
+  res.set('Cache-Control', 'no-store');
+  let id;
+  try { id = productId(req.params.id); } catch { return sendNotFound(req, res, next); }
+  try {
+    const product = await productModel.findById(id);
+    if (!product) return sendNotFound(req, res, next);
+    res.type('html').send(await productHtml(product));
+  } catch (error) {
+    console.error('PRODUCT_PAGE_UNAVAILABLE', error.code || 'INTERNAL_ERROR');
+    res.set('X-Robots-Tag', 'noindex').set('Retry-After', '60');
+    sendBuildFile(res, next, 'pages/product.html', 503);
+  }
 });
 
 export function sendNotFound(req, res, next) {
