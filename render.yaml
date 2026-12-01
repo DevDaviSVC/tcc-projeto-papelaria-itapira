@@ -24,4 +24,6 @@ services:
       - key: SUPABASE_SECRET_KEY
         sync: false
       - key: SUPABASE_STORAGE_BUCKET
-        value: product-images
+        value: products
+      - key: VITE_WHATSAPP_NUMBER
+        value: "5519996632625"

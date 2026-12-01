@@ -140,6 +140,10 @@ for (const accountRole of ['OWNER', 'ADMIN']) test(`${accountRole}: login, cadas
   assert.match(text(), /Caderno novo/);
   assert.match(text(), /29,90/);
   assert.equal(rows[0].price, '29.90');
+  const createRequest = calls.find(call => call.path === '/admin/products' && call.method === 'POST');
+  assert.ok(createRequest.body instanceof FormData);
+  assert.equal(createRequest.body.get('image').name, 'product.png');
+  assert.equal(createRequest.headers['Content-Type'], undefined);
   await click(link('Editar'));
   assert.equal(document.querySelector('#product-name').value, 'Caderno novo');
   assert.equal(document.querySelector('#product-price').value, '29,90');
@@ -158,6 +162,46 @@ for (const accountRole of ['OWNER', 'ADMIN']) test(`${accountRole}: login, cadas
   assert.match(text(), /excluído com sucesso/);
   assert.match(text(), /Nenhum produto cadastrado/);
   assert.equal(rows.length, 0);
+});
+
+test('formulário pré-visualiza, remove e valida a imagem antes do envio', async () => {
+  await mount('/admin/catalog/new');
+  const selected = image();
+  await selectImage(selected);
+  assert.equal(document.querySelector('.product-form-preview').alt, 'Prévia da imagem principal do produto');
+  assert.match(document.querySelector('.product-form-preview').src, /^blob:/);
+  assert.ok(findButton('Remover imagem selecionada'));
+  await click(findButton('Remover imagem selecionada'));
+  assert.equal(document.querySelector('.product-form-preview'), null);
+  await fillProduct();
+  await selectImage(new File(['bad'], 'image.svg', { type: 'image/svg+xml' }));
+  assert.match(text(), /JPEG, PNG ou WebP/);
+  await submit();
+  assert.equal(calls.filter(call => call.path === '/admin/products' && call.method === 'POST').length, 0);
+});
+
+test('cadastro exige imagem e evita envio repetido, preservando dados em falha recuperável', async () => {
+  await mount('/admin/catalog/new');
+  await fill('#product-name', 'Produto preservado');
+  await fill('#product-price', '29,90');
+  await fill('#product-category', 'Escolar');
+  await submit();
+  assert.match(text(), /Selecione a imagem principal/);
+  await selectImage();
+  let rejectUpload;
+  override = (path, options) => path === '/admin/products' && options.method === 'POST'
+    ? new Promise(resolve => { rejectUpload = () => resolve(json({ error: 'Storage indisponível.' }, 502)); })
+    : null;
+  const form = document.querySelector('form');
+  await act(async () => form.dispatchEvent(new dom.window.Event('submit', { bubbles: true, cancelable: true })));
+  await act(async () => form.dispatchEvent(new dom.window.Event('submit', { bubbles: true, cancelable: true })));
+  assert.equal(calls.filter(call => call.path === '/admin/products' && call.method === 'POST').length, 1);
+  assert.equal(document.querySelector('fieldset').disabled, true);
+  rejectUpload();
+  await settle();
+  assert.match(text(), /Storage indisponível/);
+  assert.equal(document.querySelector('#product-name').value, 'Produto preservado');
+  assert.equal(document.querySelector('#product-price').value, '29,90');
 });
 
 test('anônimo e sessão inválida não acessam nenhuma tela de produtos', async () => {
@@ -629,12 +673,14 @@ test('produto sem imagem ou com URL insegura usa fallback acessível', async () 
   assert.equal(document.querySelectorAll('.product-card [role="img"]').length, 2);
 });
 
-test('sem número configurado, contato usa a loja sem inventar WhatsApp', async () => {
+test('sem variável de WhatsApp configurada, contato usa o número oficial', async () => {
   const unconfigured = await createServer({ root: fileURLToPath(new URL('../', import.meta.url)),
     define: { 'import.meta.env.VITE_WHATSAPP_NUMBER': JSON.stringify('') },
     optimizeDeps: { noDiscovery: true, include: [] }, server: { middlewareMode: true, ws: false }, appType: 'custom' });
   try {
     const { getContactLink } = await unconfigured.ssrLoadModule('/src/utils/format.js');
-    assert.equal(getContactLink(seed()), '/#contact');
+    const contact = new URL(getContactLink(seed()));
+    assert.equal(contact.hostname, 'wa.me');
+    assert.equal(contact.pathname, '/5519996632625');
   } finally { await unconfigured.close(); }
 });

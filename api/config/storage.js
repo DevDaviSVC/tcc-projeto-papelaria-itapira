@@ -5,7 +5,7 @@ export function getStorageConfig(env = process.env) {
     try {
         const url = new URL(env.SUPABASE_URL);
         const key = env.SUPABASE_SECRET_KEY || env.SUPABASE_SERVICE_ROLE_KEY;
-        const bucket = env.SUPABASE_STORAGE_BUCKET || 'product-images';
+        const bucket = env.SUPABASE_STORAGE_BUCKET || 'products';
         if (url.protocol !== 'https:' || url.username || url.password || url.pathname !== '/' || url.search || url.hash ||
             !key?.trim() || !/^[a-z0-9][a-z0-9-]{0,62}$/.test(bucket)) throw new Error();
         return { url: url.origin, key, bucket };

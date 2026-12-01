@@ -55,7 +55,8 @@ Configure em **Environment**:
 - `SUPABASE_URL` e `SUPABASE_SECRET_KEY`: configuração do Storage, somente no
   backend. Instalações antigas podem usar `SUPABASE_SERVICE_ROLE_KEY` em vez
   da chave secreta; não é necessário trocar uma configuração funcional.
-- `SUPABASE_STORAGE_BUCKET`: padrão `product-images`; confira o bucket existente.
+- `SUPABASE_STORAGE_BUCKET`: bucket de imagens; use `products` para corresponder ao
+  bucket das imagens já cadastradas no projeto Supabase.
 
 `DATABASE_URL` tem precedência. Se ela estiver ausente ou vazia, a configuração
 anterior com `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER` e `DB_PASSWORD` continua
@@ -71,6 +72,14 @@ Variáveis opcionais do frontend: `VITE_SITE_URL`, `VITE_WHATSAPP_NUMBER`.
 `VITE_SITE_URL` não foi definida. Ao alterar variáveis `VITE_*`, refaça o build.
 `VITE_API_TARGET` pertence somente ao desenvolvimento.
 
+O Blueprint define `VITE_WHATSAPP_NUMBER` com o número oficial informado pela
+papelaria, somente com dígitos e código do país. Em serviços Render existentes,
+confira e atualize essa variável no painel de Environment; valores `VITE_*` são
+incorporados ao frontend durante o build. Nenhuma chave do Supabase deve usar o
+prefixo `VITE_`. O domínio oficial ainda precisa ser informado: até lá, o build
+usa `RENDER_EXTERNAL_URL`; quando houver domínio próprio, configure
+`VITE_SITE_URL` com a origem HTTPS definitiva e faça um novo build.
+
 O pool `pg` limita cada processo a cinco conexões, com timeouts e encerramento
 em SIGINT/SIGTERM. O Session pooler na porta 5432 é compatível com um backend
 persistente que precisa conectar por IPv4. Consulte os limites do projeto ao
@@ -79,6 +88,35 @@ adicionar réplicas do serviço.
 `render.yaml` registra essa configuração. Em serviços existentes, confira
 manualmente Settings e Environment: editar o YAML não garante que o painel
 seja atualizado se o serviço não for gerenciado por Blueprint.
+
+## Banco e imagens de produtos
+
+Antes de publicar, confirme no projeto Supabase correto que as migrations de
+papéis e catálogo foram aplicadas, que existe exatamente um OWNER e que
+`public.products` mantém RLS habilitada sem acesso público direto. A migration
+`supabase/migrations/20261102234339_product_catalog_backend.sql` prepara a
+categoria, a validação de preço e as permissões; ela não é executada pelo build.
+Use `npm run db:check --prefix api` para confirmar a conexão TLS e o OWNER.
+
+Configure `SUPABASE_URL`, `SUPABASE_SECRET_KEY` e
+`SUPABASE_STORAGE_BUCKET=products` no backend do Render. Com as variáveis
+disponíveis localmente ou em um ambiente controlado, execute
+`npm run storage:setup --prefix api` para criar ou conferir o bucket. O bucket
+`products` deve permitir leitura pública dos arquivos de catálogo, aceitar
+apenas WebP e limitar cada objeto a 5 MiB. Se ele estiver privado, habilite
+**Public bucket** nas configurações do bucket no Supabase: a vitrine usa URLs
+`/object/public/`. Isso concede leitura pública dos arquivos, mas não escrita;
+uploads continuam restritos à API. Não crie políticas públicas de escrita em
+`storage.objects`: criação, substituição e remoção passam pela API Express com
+autenticação OWNER/ADMIN e chave privilegiada somente no servidor. O upload
+converte JPEG/PNG/WebP para WebP; o PostgreSQL guarda a URL, não os bytes.
+
+O cadastro exige uma imagem principal. Para conferir o fluxo sem dados de
+produção, use as suítes automatizadas: elas simulam o Storage e cobrem imagem
+ausente/inválida, falha de upload, falha na gravação do produto e limpeza do
+arquivo. A confirmação de um upload real e de sua URL pública depende de uma
+conta Supabase autorizada; faça-a em ambiente controlado antes de cadastrar
+produtos reais. Não execute comandos de teste integrados em banco de produção.
 
 ## Verificação no painel e no navegador
 
@@ -144,14 +182,22 @@ implementados na API Node, não no Supabase Auth.
   existentes confira as variáveis manualmente. Nenhum bucket é criado pelo build.
   Alterações de produtos aparecem em novas consultas, sem deploy.
 
-Antes da publicação definitiva, configure o domínio real em `VITE_SITE_URL` (ou
-confira `RENDER_EXTERNAL_URL`), o número real em `VITE_WHATSAPP_NUMBER` e refaça
-o build. Confira HTML de `/vitrine` e `/product/:id` com JavaScript desabilitado,
+Antes da publicação definitiva, configure o domínio próprio em `VITE_SITE_URL`
+quando ele estiver disponível (ou confira `RENDER_EXTERNAL_URL`) e refaça o
+build. Confirme que `VITE_WHATSAPP_NUMBER` no serviço Render corresponde ao
+número oficial informado e também refaça o build após qualquer ajuste. Confira
+HTML de `/vitrine` e `/product/:id` com JavaScript desabilitado,
 canonical/OG sem localhost, JSON-LD, sitemap e `noindex` de login/admin.
 O código foi validado localmente; isso não comprova rede, TLS, bucket ou saúde do
 serviço publicado. Confira uploads com um produto real autorizado e o contato
 da loja antes de divulgar. A ferramenta opcional `npm run test:browser --prefix api`
 usa exclusivamente dados em memória e não precisa ser executada no Render.
+
+O número de WhatsApp já está definido no Blueprint e no `.env.example` com o
+valor informado pela loja. Falta informar o domínio próprio, caso exista, e
+atualizar variáveis equivalentes no painel Render se o serviço não acompanhar
+o Blueprint. Não há credenciais de produção neste repositório; a verificação
+remota do bucket e o teste de upload real permanecem manuais.
 
 Referências oficiais: [conexão Supabase](https://supabase.com/docs/guides/database/connecting-to-postgres),
 [SSL no pg](https://node-postgres.com/features/ssl),

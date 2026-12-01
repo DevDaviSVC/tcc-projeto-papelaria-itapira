@@ -8,8 +8,9 @@ foi criado, editado ou excluído nessa correção. As menções abaixo à migrat
 remota pendente descrevem o estado anterior; Storage/upload remoto não foram
 validados por esta correção.
 
-Implementação somente de backend. O React e o catálogo JSON demonstrativo não foram alterados.
-O banco é acessado exclusivamente pelo Express via `pg`; Supabase Storage guarda os arquivos.
+O cadastro está integrado ao formulário React em `/admin/catalog/new`; o banco é acessado
+exclusivamente pelo Express via `pg`, e o Supabase Storage guarda os arquivos. O catálogo
+demonstrativo não é a fonte dos produtos da vitrine.
 
 ## Estrutura encontrada e migration
 
@@ -42,7 +43,7 @@ No `api/.env` e nas variáveis do serviço Render:
 - `SUPABASE_URL`: origem HTTPS do projeto Supabase.
 - `SUPABASE_SECRET_KEY`: chave secreta do projeto para uso exclusivo no backend.
 - `SUPABASE_SERVICE_ROLE_KEY`: alternativa legada à chave secreta; configure apenas uma delas.
-- `SUPABASE_STORAGE_BUCKET`: opcional; padrão `product-images`.
+- `SUPABASE_STORAGE_BUCKET`: opcional; padrão `products`.
 
 Nunca use nomes `VITE_*` para essas chaves, não envie a chave ao React e não confunda a chave
 do Storage com `JWT_SECRET` ou a senha PostgreSQL. As variáveis de conexão/JWT existentes
@@ -82,9 +83,9 @@ ter concluído a gravação. Não há limpeza automática periódica nesta etapa
 Para recuperar uma limpeza pendente, use a URL pública do arquivo indicado no log:
 
 ```sh
-npm run storage:cleanup --prefix api -- "https://SEU-PROJETO.supabase.co/storage/v1/object/public/product-images/products/UUID.webp"
+npm run storage:cleanup --prefix api -- "https://SEU-PROJETO.supabase.co/storage/v1/object/public/products/products/UUID.webp"
 # Depois de conferir o dry-run, confirmar explicitamente:
-npm run storage:cleanup --prefix api -- "https://SEU-PROJETO.supabase.co/storage/v1/object/public/product-images/products/UUID.webp" --delete
+npm run storage:cleanup --prefix api -- "https://SEU-PROJETO.supabase.co/storage/v1/object/public/products/products/UUID.webp" --delete
 ```
 
 Esse comando só aceita caminhos gerados pela aplicação, verifica se o arquivo ainda é
@@ -104,7 +105,7 @@ que tenha sofrido timeout antes da limpeza manual.
 
 As escritas exigem `Authorization: Bearer <JWT>`. O middleware existente consulta o papel
 atual do administrador no banco e só autentica OWNER/ADMIN. A regra exclusiva de OWNER
-para `POST /admin/admins` não foi alterada. A futura interface deve pedir confirmação ao
+para `POST /admin/admins` não foi alterada. A interface de produtos pede confirmação ao
 usuário antes de enviar o DELETE; a flag no corpo evita chamadas acidentais, mas não é autorização.
 
 IDs são inteiros positivos do PostgreSQL, diferentes dos slugs do catálogo JSON demonstrativo.
@@ -124,7 +125,7 @@ Espaços nas extremidades dos textos são removidos. Campos desconhecidos são r
 Use string decimal para `price`, como `"12.90"`; a resposta mantém string com duas casas,
 sem conversão do decimal PostgreSQL para ponto flutuante JavaScript.
 
-### Cadastro (futura integração React)
+### Cadastro na interface React
 
 ```js
 const body = new FormData();
@@ -152,7 +153,7 @@ Exemplo de resposta 201/200:
     "description": "Caderno com 200 folhas",
     "price": "29.90",
     "category": "Cadernos",
-    "image": "https://SEU-PROJETO.supabase.co/storage/v1/object/public/product-images/products/UUID.webp",
+    "image": "https://SEU-PROJETO.supabase.co/storage/v1/object/public/products/products/UUID.webp",
     "created_at": "2026-11-02T12:00:00.000Z",
     "updated_at": "2026-11-02T12:00:00.000Z"
   }
@@ -210,9 +211,10 @@ um banco local descartável; nunca configure esse script com a URL de produção
 As dependências adicionadas têm versões fixas no package.json/lockfile: Supabase JS, Multer
 e Sharp. O Render continua usando os comandos existentes; não precisa de volume persistente
 nem outro processo. Não omita dependências opcionais do npm, pois incluem o binário Linux do Sharp.
-Não há alteração em `render.yaml`, `server.js`, conexão PostgreSQL, JWT ou interface nesta etapa.
+O Blueprint e os comandos de execução permanecem os descritos em `DEPLOY.md`; a interface
+React usa o mesmo endpoint autenticado da API e não acessa o PostgreSQL ou Storage diretamente.
 
-Validação realizada: 51 testes passaram; integração com PostgreSQL 18 local/TLS passou.
+Validação histórica desta etapa: 51 testes passaram; integração com PostgreSQL 18 local/TLS passou.
 O Supabase remoto foi apenas inspecionado. Bucket e upload remoto dependem das variáveis
 acima e não foram validados com credenciais reais. Não foi executado build do React nesta etapa.
 
@@ -226,3 +228,17 @@ Referências oficiais: [upload](https://supabase.com/docs/guides/storage/uploads
 [remoção de objetos](https://supabase.com/docs/reference/javascript/storage-from-remove),
 [Multer](https://expressjs.com/en/resources/middleware/multer/),
 [Sharp](https://sharp.pixelplumbing.com/api-constructor/).
+
+## Estado atual da interface administrativa
+
+Atualização em 01/12/2026: o formulário React em `/admin/catalog/new` envia os campos e a
+imagem em `multipart/form-data`, mostra prévia local, permite remover/substituir o arquivo e
+impede envios repetidos. A criação exige uma imagem; edição sem novo arquivo mantém a imagem
+atual. O componente público de imagem usa a URL persistida e apresenta fallback quando ela
+falha. API e Storage são exercitados com mocks nos testes automatizados.
+
+Nesta revisão, passaram 60 testes da API, 66 testes do frontend, lint e build React. Nenhum
+produto foi criado e nenhum objeto foi gravado no Supabase. A validação de upload contra o
+bucket real e o carregamento de uma URL pública continuam dependendo de conectividade e
+credenciais autorizadas no ambiente de homologação; o build e as suítes simuladas não provam
+que o bucket remoto está configurado.
