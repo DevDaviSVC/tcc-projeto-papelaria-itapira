@@ -21,6 +21,10 @@ const app = express();
 // Middlewares
 app.use(cors());
 app.use(express.json({ limit: "16kb" }));
+app.use(['/products', '/auth', '/admin'], (req, res, next) => {
+    res.set('X-Robots-Tag', 'noindex');
+    next();
+});
 
 // Rotas
 // Arquivos históricos preservados por solicitação não fazem parte do site publicado.

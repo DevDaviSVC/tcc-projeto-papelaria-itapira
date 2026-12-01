@@ -16,6 +16,9 @@ export default function PageMetadata() {
       description: metadata.description, robots: metadata.noindex ? 'noindex, nofollow' : 'index, follow',
       'og:title': metadata.title, 'og:description': metadata.description,
       'og:url': metadata.url, 'og:image': metadata.image, 'og:type': 'website',
+      'og:image:alt': metadata.imageAlt, 'og:locale': 'pt_BR', 'og:site_name': 'Papelaria Itapira',
+      'twitter:card': 'summary_large_image', 'twitter:title': metadata.title,
+      'twitter:description': metadata.description, 'twitter:image': metadata.image, 'twitter:image:alt': metadata.imageAlt,
     };
     for (const [name, content] of Object.entries(values)) {
       const attribute = name.startsWith('og:') ? 'property' : 'name';

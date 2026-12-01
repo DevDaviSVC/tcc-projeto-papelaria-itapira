@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { createServer } from 'vite';
 import { JSDOM } from 'jsdom';
 import React, { act } from 'react';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, useNavigate } from 'react-router-dom';
 
 const dom = new JSDOM('<!doctype html><html><head></head><body><div id="root"></div></body></html>', { url: 'http://localhost/' });
 Object.assign(globalThis, { window: dom.window, document: dom.window.document, sessionStorage: dom.window.sessionStorage,
@@ -13,9 +13,14 @@ dom.window.scrollTo = () => {};
 // jsdom has no native modal implementation; exercise confirmation events and visibility.
 dom.window.HTMLDialogElement.prototype.showModal = function () { this.setAttribute('open', ''); };
 dom.window.HTMLDialogElement.prototype.close = function () { this.removeAttribute('open'); };
-const { createRoot } = await import('react-dom/client');
+const { createRoot, hydrateRoot } = await import('react-dom/client');
 const originalFetch = globalThis.fetch;
-let server, App, root, rows, calls, role, override, tokenValid, nextId;
+let server, App, root, rows, calls, role, override, tokenValid, nextId, navigate;
+function HistoryProbe() {
+  const routerNavigate = useNavigate();
+  React.useEffect(() => { navigate = routerNavigate; }, [routerNavigate]);
+  return null;
+}
 const image = () => new File(['test-image'], 'product.png', { type: 'image/png' });
 const seed = (id = 1) => ({ id, name: `Caderno ${id}`, description: 'Capa dura', price: '12.30', category: 'Escolar', image: '/test-image.png' });
 const json = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } });
@@ -31,7 +36,7 @@ async function click(element) {
 async function mount(path, authenticated = true, strict = false) {
   if (authenticated) sessionStorage.setItem('papelaria_admin_token', 'test-token');
   root = createRoot(document.querySelector('#root'));
-  const app = React.createElement(MemoryRouter, { initialEntries: [path] }, React.createElement(App));
+  const app = React.createElement(MemoryRouter, { initialEntries: [path] }, React.createElement(App), React.createElement(HistoryProbe));
   await act(async () => root.render(strict ? React.createElement(React.StrictMode, null, app) : app));
   await settle();
 }
@@ -266,6 +271,90 @@ test('paginação volta à página anterior após excluir o último item', async
   assert.equal(rows.length, 20);
 });
 
+for (const count of [0, 1, 5, 20, 21, 40, 41]) test(`admin: limites, itens distintos e retorno com ${count} produtos`, async () => {
+  rows = Array.from({ length: count }, (_, index) => seed(index + 1));
+  await mount('/admin/catalog');
+  if (!count) {
+    assert.match(text(), /Nenhum produto cadastrado/);
+    assert.equal(findButton('Próxima'), undefined);
+    return;
+  }
+  const seen = [];
+  const pages = Math.ceil(count / 20);
+  for (let page = 1; page <= pages; page++) {
+    assert.match(text(), new RegExp(`Página ${page}`));
+    assert.equal(findButton('Anterior').disabled, page === 1);
+    assert.equal(findButton('Próxima').disabled, page === pages);
+    const cells = [...document.querySelectorAll('tbody small')].map(cell => Number(cell.textContent.slice(1)));
+    assert.equal(cells.length, Math.min(20, count - (page - 1) * 20));
+    seen.push(...cells);
+    if (page < pages) await click(findButton('Próxima'));
+  }
+  assert.deepEqual(seen, rows.map(row => row.id));
+  for (let page = pages - 1; page >= 1; page--) {
+    await click(findButton('Anterior'));
+    assert.match(text(), new RegExp(`Página ${page}`));
+    assert.equal(document.querySelector('tbody small').textContent, `#${(page - 1) * 20 + 1}`);
+  }
+});
+
+test('admin: edição, cancelamento e histórico preservam a página da listagem', async () => {
+  rows = Array.from({ length: 41 }, (_, index) => seed(index + 1));
+  await mount('/admin/catalog');
+  await click(findButton('Próxima'));
+  assert.match(link('Editar').href, /\/21\/edit\?page=2$/);
+  await click(link('Editar'));
+  await fill('#product-name', 'Editado na página dois'); await submit();
+  assert.match(text(), /Página 2/);
+  assert.match(text(), /Editado na página dois/);
+  await click(link('Novo produto')); await click(link('Voltar à listagem'));
+  assert.match(text(), /Página 2/);
+  await click(findButton('Próxima'));
+  assert.match(text(), /Página 3/);
+  await act(async () => navigate(-1)); await settle();
+  assert.match(text(), /Página 2/);
+  await act(async () => navigate(1)); await settle();
+  assert.match(text(), /Página 3/);
+});
+
+test('admin: página direta inexistente recupera sem percorrer páginas vazias', async () => {
+  rows = [seed()];
+  await mount('/admin/catalog?page=100000');
+  assert.match(text(), /Página 1/);
+  assert.equal(calls.filter(call => call.path.startsWith('/products?')).length, 2);
+});
+
+for (const page of ['-1', '0', 'abc', '1.5', '999999999999999999']) test(`admin: página inválida ${page} usa a primeira página`, async () => {
+  rows = [seed()]; await mount(`/admin/catalog?page=${page}`);
+  assert.match(text(), /Página 1/);
+  assert.equal(calls.find(call => call.path.startsWith('/products?')).path, '/products?limit=20&offset=0');
+});
+
+test('admin: login retoma a URL protegida e sua paginação', async () => {
+  rows = Array.from({ length: 21 }, (_, index) => seed(index + 1));
+  await mount('/admin/catalog?page=2', false);
+  await fill('#username', 'test-user'); await fill('#password', 'test-password'); await submit();
+  assert.match(text(), /Página 2/);
+  assert.equal(document.querySelector('tbody small').textContent, '#21');
+});
+
+test('admin: retorno do editor inexistente conserva a página', async () => {
+  rows = Array.from({ length: 21 }, (_, index) => seed(index + 1));
+  await mount('/admin/catalog/999/edit?page=2');
+  assert.match(text(), /Produto não encontrado/);
+  await click(link('Voltar à listagem'));
+  assert.match(text(), /Página 2/);
+});
+
+test('admin: resposta de paginação inválida pode ser recuperada', async () => {
+  rows = [seed()];
+  override = path => path.startsWith('/products?') ? json({ products: rows }) : null;
+  await mount('/admin/catalog');
+  assert.match(text(), /paginação inválida/);
+  override = null; await click(findButton('Tentar novamente'));
+  assert.match(text(), /Página 1/);
+});
+
 test('listagem mostra falha e permite tentar novamente; editor trata 404', async () => {
   override = path => path.startsWith('/products?') ? json({ error: 'Serviço indisponível.' }, 503) : null;
   await mount('/admin/catalog'); assert.match(text(), /Serviço indisponível/);
@@ -317,6 +406,61 @@ test('busca, categorias reais e ordenação não fazem novas requisições', asy
   await act(async () => { select.value = 'price-low'; select.dispatchEvent(new dom.window.Event('change', { bubbles: true })); });
   assert.match(document.querySelector('.product-card').textContent, /Lápis azul/);
   assert.equal(calls.filter(call => call.path.startsWith('/products?')).length, 1);
+});
+
+test('busca e categoria alcançam produtos depois da primeira página da API', async () => {
+  rows = Array.from({ length: 101 }, (_, index) => seed(index + 1));
+  rows[100] = { ...seed(101), name: 'Lápis especial', category: 'Arte', price: '1.20' };
+  await mount('/vitrine?q=lapis&cat=category%3AArte&sort=price-low', false);
+  assert.equal(document.querySelectorAll('.product-card').length, 1);
+  assert.match(document.querySelector('.product-card').textContent, /Lápis especial/);
+  assert.equal(calls.filter(call => call.path.startsWith('/products?')).length, 2);
+  await click(findButton('Atualizar produtos'));
+  assert.equal(document.querySelectorAll('.product-card').length, 1);
+});
+
+for (const path of ['/vitrine?q=Caderno&sort=price-low', '/product/1', '/product/1/']) test(`HTML inicial hidrata sem divergências: ${path}`, async () => {
+  rows = [seed()];
+  const { renderCatalog } = await server.ssrLoadModule('/src/prerender.jsx');
+  const snapshot = renderCatalog(path, path.startsWith('/vitrine') ? rows : null, path.startsWith('/product') ? rows[0] : null);
+  document.querySelector('#root').innerHTML = snapshot.html;
+  const heading = document.querySelector('h1');
+  const errors = [];
+  await act(async () => {
+    root = hydrateRoot(document.querySelector('#root'), React.createElement(MemoryRouter, { initialEntries: [path] },
+      React.createElement(App, { initialData: snapshot.initialData })), { onRecoverableError: error => errors.push(error.message) });
+  });
+  await settle();
+  assert.deepEqual(errors, []);
+  assert.equal(document.querySelector('h1'), heading);
+  assert.match(text(), /Caderno 1/);
+});
+
+test('metadados e dados estruturados acompanham produto, vitrine e administração', async () => {
+  rows = [seed()]; await mount('/product/1');
+  let data = JSON.parse(document.getElementById('structured-data').textContent);
+  assert.equal(data['@graph'][0]['@type'], 'Product');
+  assert.equal(data['@graph'][0].name, 'Caderno 1');
+  assert.equal(data['@graph'][1]['@type'], 'BreadcrumbList');
+  assert.equal(data['@graph'][0].offers, undefined);
+  assert.equal(document.querySelector('meta[name="twitter:title"]').content, document.title);
+  await click(link('Voltar à vitrine'));
+  data = JSON.parse(document.getElementById('structured-data').textContent);
+  assert.equal(data['@type'], 'Store');
+  await click(link('Área do admin'));
+  assert.equal(document.getElementById('structured-data'), null);
+  assert.match(document.querySelector('meta[name="robots"]').content, /noindex/);
+});
+
+test('consulta expirada oferece erro recuperável sem carregar indefinidamente', async () => {
+  const timeout = AbortSignal.timeout;
+  AbortSignal.timeout = () => AbortSignal.abort(new DOMException('Timeout', 'TimeoutError'));
+  override = (path, options) => { if (path.startsWith('/products?')) throw options.signal.reason; };
+  try {
+    await mount('/admin/catalog');
+    assert.match(text(), /demorou para responder/);
+    assert.ok(findButton('Tentar novamente'));
+  } finally { AbortSignal.timeout = timeout; }
 });
 
 test('navegação, detalhe numérico, WhatsApp codificado, título e categoria', async () => {

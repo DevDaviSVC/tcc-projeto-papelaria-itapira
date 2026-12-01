@@ -36,9 +36,13 @@ export async function loadCatalog(signal) {
     if (!data.products.length || products.size === previousSize) throw unexpected();
     offset += data.pagination.limit;
   }
+  return catalogFromProducts([...products.values()]);
+}
+
+export function catalogFromProducts(products) {
   const categories = new Map();
   products.forEach(product => categories.set(product.category, product.categoryLabel));
-  return { products: [...products.values()], categories: [{ slug: 'todos', label: 'Todos os itens' },
+  return { products, categories: [{ slug: 'todos', label: 'Todos os itens' },
     ...[...categories].sort((a, b) => a[1].localeCompare(b[1], 'pt-BR')).map(([slug, label]) => ({ slug, label }))] };
 }
 

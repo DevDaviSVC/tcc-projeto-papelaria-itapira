@@ -77,36 +77,49 @@ como origem quando `VITE_SITE_URL` não estiver definida.
 
 ## Build e SEO
 
-O build gera o bundle em `dist`, compila uma entrada temporária em `dist-ssr` e
-pré-renderiza a estrutura dos componentes com React DOM Server. Os HTMLs ficam
-em `dist/pages`; o Express escolhe o arquivo pela rota. Os produtos são carregados
-pela API no navegador, inclusive quando há filtros na query string.
+O build gera o bundle em `dist`, compila o renderizador em `dist-ssr` e
+pré-renderiza as estruturas com React DOM Server. Em `/vitrine` e `/product/:id`,
+o Express consulta os produtos atuais e reutiliza esse renderizador para entregar
+conteúdo e metadados completos. Somente essas páginas públicas usam renderização
+por requisição. Home continua estática; login/admin continuam no cliente.
 O build não precisa consultar o banco e não congela o catálogo na publicação.
 
 O build também atualiza os trechos delimitados `seo` e `highlights` da landing e
 gera `api/public/assets/icons.svg`. Edite o conteúdo comum da landing normalmente;
 edite os componentes ou `src/utils/metadata.js` para mudar os trechos gerados.
-Publique `api/public` e `frontend/vitrine/dist` juntos.
+Publique `api/public`, `frontend/vitrine/dist` e `frontend/vitrine/dist-ssr` juntos.
+Mantenha as dependências de produção do frontend: o renderizador usa React,
+React DOM, React Router e react-icons existentes. Não há outro servidor.
 
 Há títulos e descrições por página, canonical, Open Graph, sitemap e dados
 estruturados da loja. Não são anunciadas ofertas/estoque fictícios em Schema.org.
 Login e administração recebem `noindex` no HTML e no cabeçalho HTTP. A proteção
 de acesso continua independente dessa configuração de indexação.
 
-No acesso direto a `/product/:id`, o Express consulta o banco e insere título,
-descrição, canonical e Open Graph atuais no HTML. Produto inexistente recebe
-HTTP 404 com `noindex`; indisponibilidade do banco recebe 503. O sitemap também
-consulta os produtos atuais, sem incluir login ou administração.
+Nome, descrição, preço, imagem e links já estão no HTML das páginas públicas React.
+O estado inicial público é serializado com escape de `<` e reutilizado na
+hidratação, inclusive em URLs filtradas. O navegador revalida os dados pela API,
+preservando atualização após CRUD e histórico. Relacionados são carregados depois,
+sem impedir o HTML do produto. Produto inexistente recebe 404 e `noindex`;
+falha de banco retorna 503 com Retry-After. O sitemap consulta os produtos atuais.
 
-**Limitação de SEO:** nome, descrição, preço e cards no corpo das páginas públicas
-dependem de JavaScript. A pré-renderização atual entrega a estrutura e o estado de
-carregamento, não o catálogo completo. Metadados e sitemap não substituem conteúdo
-indexável no corpo do HTML. Esta integração preserva a arquitetura existente e
-não adiciona SSR em tempo de requisição, Next.js ou ofertas/estoque fictícios.
+Build, Express e React compartilham title, description, canonical, Open Graph e
+Twitter Card. Filtros usam canonical da vitrine principal. JSON-LD inclui Store
+e, no detalhe, Product e BreadcrumbList correspondentes à navegação visível.
+Não são inventados ofertas, avaliações, disponibilidade ou dados comerciais.
+Product sem Offer/review não garante resultados enriquecidos do Google.
+Robots permite ler `noindex` em admin/login; não funciona como autorização.
+Endpoints internos também recebem X-Robots-Tag e não entram no sitemap.
+
+**Limitações:** destaques da Home ainda carregam por JavaScript; o conteúdo
+institucional é estático e há link para a vitrine acessível sem JavaScript.
+Filtros interativos e administração precisam de JavaScript. Indexação e ranking
+dependem dos buscadores e devem ser acompanhados após a publicação.
 
 **Limitação de escala:** os filtros são locais e a vitrine carrega todas as páginas
-da API; isso atende ao catálogo pequeno previsto, mas merece reavaliação se o
-volume crescer. Até a página de produto consulta a lista para mostrar relacionados;
+da API. O HTML da vitrine também consulta todo o catálogo; isso atende ao catálogo
+pequeno previsto, mas aumenta latência e tamanho da resposta se o volume crescer.
+Até a página de produto consulta a lista no navegador para mostrar relacionados;
 uma falha nessa lista não impede a exibição do produto individual.
 
 ## Visual e arquivos preservados
@@ -120,6 +133,27 @@ solicitação. Não são usados como referência nem entregues como páginas do 
 A pasta temporária `public2` foi removida após a consolidação.
 
 ## Validação
+
+Revisão em 22/11/2026: 64 testes React e 60 da API aprovados, incluindo conteúdo
+sem JavaScript, JSON-LD, escape, filtros em múltiplas páginas, hidratação e
+paginação administrativa. Build e lint passaram. Teste opcional no navegador:
+
+```sh
+npm run test:browser --prefix api
+```
+
+Executar na raiz após o build. Usa Chrome/Edge instalado, Express e dados em
+memória, bloqueando acesso real ao banco. Testa 320/390/768/1440px, login,
+OWNER/ADMIN, edição, exclusão, paginação e erros JavaScript. Capturas ficam em
+`.deploy-check/browser/` (não versionadas). Use `BROWSER_PATH` se necessário.
+Esse teste não roda no build do Render. Os registros abaixo são históricos.
+
+O `server.js` também foi iniciado com `NODE_ENV=production`, porta temporária e
+configuração local existente. Consultas somente de leitura confirmaram 200 em
+`/health`, `/`, `/vitrine`, `/products` e no HTML de um produto real, incluindo
+o estado inicial; `/admin/me` sem token retornou 401. O processo foi encerrado.
+Nenhum registro ou arquivo do Storage foi alterado nessa conferência. Isso não
+substitui a homologação da URL publicada no Render.
 
 ```sh
 # frontend/vitrine
@@ -152,4 +186,7 @@ A navegação do card ao produto e as capturas de desktop/celular também foram
 conferidas. Nenhum registro ou arquivo do Storage de produção foi alterado.
 
 Referências: [React DOM Server](https://react.dev/reference/react-dom/server/renderToString),
-[pré-renderização com Vite](https://vite.dev/guide/ssr#pre-rendering-ssg).
+[hidratação React](https://react.dev/reference/react-dom/client/hydrateRoot),
+[pré-renderização com Vite](https://vite.dev/guide/ssr#pre-rendering-ssg),
+[SEO JavaScript](https://developers.google.com/search/docs/crawling-indexing/javascript/javascript-seo-basics),
+[BreadcrumbList](https://schema.org/BreadcrumbList).

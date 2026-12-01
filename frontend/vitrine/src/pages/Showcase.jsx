@@ -87,6 +87,7 @@ export default function Showcase() {
             </nav>
           </aside>
           <section aria-label="Produtos">
+            <h2 className="visually-hidden">Produtos do catálogo</h2>
             <div className="filter-toolbar">
               <div className="field">
                 <label htmlFor="productSearch">Encontre seu material</label>

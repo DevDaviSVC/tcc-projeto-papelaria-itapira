@@ -36,6 +36,12 @@ O Express escuta em `0.0.0.0` e usa `process.env.PORT`; o Render fornece essa
 variável. Ele entrega Home, API, assets e páginas React. Não execute Vite ou
 `vite preview` em produção. O frontend precisa do build e da pré-renderização.
 
+Mantenha `frontend/vitrine/dist-ssr`, além de `dist` e `api/public`, no deploy.
+Desde a revisão de SEO, Express reutiliza esse bundle para entregar vitrine e
+produto com conteúdo atual no HTML. As dependências de produção do frontend
+também precisam permanecer instaladas. Home continua estática; admin continua
+no cliente. Os comandos acima já geram os artefatos necessários.
+
 ## Variáveis e certificado
 
 Configure em **Environment**:
@@ -46,6 +52,10 @@ Configure em **Environment**:
 - `DB_SSL_CA_PATH`: caminho do certificado CA montado como Secret File.
 - `JWT_SECRET`: segredo aleatório forte, com pelo menos 32 caracteres.
 - `JWT_EXPIRES_IN`: duração da sessão; o padrão é uma hora.
+- `SUPABASE_URL` e `SUPABASE_SECRET_KEY`: configuração do Storage, somente no
+  backend. Instalações antigas podem usar `SUPABASE_SERVICE_ROLE_KEY` em vez
+  da chave secreta; não é necessário trocar uma configuração funcional.
+- `SUPABASE_STORAGE_BUCKET`: padrão `product-images`; confira o bucket existente.
 
 `DATABASE_URL` tem precedência. Se ela estiver ausente ou vazia, a configuração
 anterior com `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER` e `DB_PASSWORD` continua
@@ -130,8 +140,18 @@ implementados na API Node, não no Supabase Auth.
   público dinâmico foram implementados posteriormente. Confira o
   [README do frontend](frontend/vitrine/README.md) e a
   [preparação de produtos e Storage](api/PRODUCTS_API.md) antes de publicar.
-  Configure também as variáveis do Storage no serviço; elas não estão declaradas
-  no Blueprint atual. Alterações de produtos aparecem em novas consultas, sem deploy.
+  O Blueprint agora declara URL, chave secreta e bucket do Storage. Em serviços
+  existentes confira as variáveis manualmente. Nenhum bucket é criado pelo build.
+  Alterações de produtos aparecem em novas consultas, sem deploy.
+
+Antes da publicação definitiva, configure o domínio real em `VITE_SITE_URL` (ou
+confira `RENDER_EXTERNAL_URL`), o número real em `VITE_WHATSAPP_NUMBER` e refaça
+o build. Confira HTML de `/vitrine` e `/product/:id` com JavaScript desabilitado,
+canonical/OG sem localhost, JSON-LD, sitemap e `noindex` de login/admin.
+O código foi validado localmente; isso não comprova rede, TLS, bucket ou saúde do
+serviço publicado. Confira uploads com um produto real autorizado e o contato
+da loja antes de divulgar. A ferramenta opcional `npm run test:browser --prefix api`
+usa exclusivamente dados em memória e não precisa ser executada no Render.
 
 Referências oficiais: [conexão Supabase](https://supabase.com/docs/guides/database/connecting-to-postgres),
 [SSL no pg](https://node-postgres.com/features/ssl),

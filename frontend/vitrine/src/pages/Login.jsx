@@ -1,6 +1,7 @@
 import Icon from "../components/Icon";
 import { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
+import { adminDestination } from '../utils/adminNavigation';
 import { login } from "../services/auth";
 
 export default function Login() {
@@ -9,6 +10,7 @@ export default function Login() {
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
   const navigate = useNavigate();
+  const location = useLocation();
   async function handleSubmit(event) {
     event.preventDefault();
     if (pending) return;
@@ -16,7 +18,7 @@ export default function Login() {
     setError("");
     try {
       await login(username, password);
-      navigate("/admin", { replace: true });
+      navigate(adminDestination(location.state?.from), { replace: true });
     } catch (error) {
       setError(
         error instanceof TypeError

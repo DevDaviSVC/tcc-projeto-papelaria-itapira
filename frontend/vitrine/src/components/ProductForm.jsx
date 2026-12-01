@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { catalogPath } from '../utils/adminNavigation';
 import { createProduct, replaceProductImage, updateProduct } from '../services/products';
 import { readProductFields, validateProductImage } from '../utils/productForm';
 import ProductFeedback from './ProductFeedback';
 
 export default function ProductForm({ product }) {
   const navigate = useNavigate();
+  const returnPath = catalogPath(useLocation().search);
   const submitting = useRef(false);
   const fileInput = useRef(null);
   const [file, setFile] = useState(null);
@@ -50,7 +52,7 @@ export default function ProductForm({ product }) {
         fieldsSaved = true;
         if (file) result = await replaceProductImage(product.id, file);
       } else result = await createProduct(data, file);
-      navigate('/admin/catalog', { replace: true, state: {
+      navigate(editing ? returnPath : '/admin/catalog', { replace: true, state: {
         message: [editing ? 'Produto atualizado com sucesso.' : 'Produto cadastrado com sucesso.', ...(result.warnings || [])].join(' '),
       } });
     } catch (error) {
@@ -88,7 +90,7 @@ export default function ProductForm({ product }) {
         <button className="button button-accent" type="submit">{pending ? 'Salvando…' : editing ? 'Salvar alterações' : 'Cadastrar produto'}</button>
       </fieldset>
       <ProductFeedback error={error} />
-      {!pending && <Link className="text-link product-back-link" to="/admin/catalog">Voltar à listagem</Link>}
+      {!pending && <Link className="text-link product-back-link" to={returnPath}>Voltar à listagem</Link>}
     </form>
   </section>;
 }

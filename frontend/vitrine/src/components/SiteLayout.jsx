@@ -4,13 +4,13 @@ import Icon from './Icon';
 import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 
-export default function SiteLayout() {
+export default function SiteLayout({ initialData }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const menuButton = useRef(null);
   const { pathname } = useLocation();
   useEffect(() => { window.scrollTo(0, 0); }, [pathname]);
 
-  return <CatalogProvider key={pathname} pathname={pathname}>
+  return <CatalogProvider key={pathname} pathname={pathname} initialData={initialData}>
     <PageMetadata />
     <a className="skip-link" href="#main">Pular para o conteúdo</a>
     <header className="site-header" onKeyDown={(event) => {

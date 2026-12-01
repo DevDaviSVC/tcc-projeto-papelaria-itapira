@@ -34,6 +34,7 @@ function card(product) {
       if (['http:', 'https:'].includes(url.protocol)) {
         const image = document.createElement('img');
         image.src = url.href; image.alt = product.name; image.loading = 'lazy';
+        image.width = 600; image.height = 500; image.decoding = 'async';
         image.addEventListener('error', () => image.replaceWith(fallback), { once: true });
         fallback.replaceWith(image);
       }

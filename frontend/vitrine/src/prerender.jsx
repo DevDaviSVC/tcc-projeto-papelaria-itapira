@@ -2,10 +2,23 @@ import { renderToString, renderToStaticMarkup } from 'react-dom/server';
 import { StaticRouter } from 'react-router-dom';
 import App from './App';
 import Icon from './components/Icon';
+import { catalogFromProducts, normalizeProduct } from './services/catalog';
+import { getMetadata } from './utils/metadata';
+export { metadataHead, serializeJson } from './utils/metadata';
 export { getMetadata, siteUrl } from './utils/metadata';
 
-export function render(path) {
-  return renderToString(<StaticRouter location={path}><App /></StaticRouter>);
+export function render(path, initialData) {
+  return renderToString(<StaticRouter location={path}><App initialData={initialData} /></StaticRouter>);
+}
+
+// Only public catalogue pages use request-time rendering; admin remains client-rendered.
+export function renderCatalog(path, rows, rawProduct) {
+  const pathname = path.split('?')[0];
+  const catalog = rows ? catalogFromProducts(rows.map(normalizeProduct)) : null;
+  const product = rawProduct ? normalizeProduct(rawProduct) : null;
+  const initialData = { pathname, catalog, product };
+  return { html: render(path, initialData), initialData,
+    metadata: getMetadata(pathname, product ? { products: [product] } : catalog) };
 }
 
 export function renderIcons() {

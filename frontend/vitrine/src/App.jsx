@@ -16,9 +16,9 @@ function LegacyProduct() {
   return <Navigate replace to={id ? `/product/${encodeURIComponent(id)}` : '/vitrine'} />;
 }
 
-export default function App() {
+export default function App({ initialData }) {
   return <Routes>
-    <Route element={<SiteLayout />}>
+    <Route element={<SiteLayout initialData={initialData} />}>
       <Route path="/vitrine" element={<Showcase />} />
       <Route path="/product/:id" element={<Product />} />
       <Route path="/product" element={<LegacyProduct />} />

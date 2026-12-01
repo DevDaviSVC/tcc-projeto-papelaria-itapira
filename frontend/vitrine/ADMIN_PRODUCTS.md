@@ -36,12 +36,24 @@ a falta de permissão e bloqueia reenvio. As autorizações do backend permanece
 
 - Listagem com carregamento, erro com nova tentativa, estado vazio, imagens,
   identificação, categoria, preço em reais e paginação.
+- A página fica na URL (`/admin/catalog?page=2`). Edição, cancelamento e
+  voltar/avançar preservam a página. Login iniciado por uma rota protegida
+  retorna ao destino interno autorizado, incluindo sua paginação.
+- Mantém 20 itens por página e `id DESC` no backend. A API usa `hasMore`, sem
+  total geral; a interface informa apenas a quantidade da página. Não há
+  busca/filtros administrativos nem um segundo sistema de paginação.
+- Botão indisponível não usa cursor de carregamento. A página única é explícita.
+  Excluir o último item recua uma página; URLs de páginas inexistentes recuperam
+  a primeira página sem percorrer milhares de consultas vazias.
+- Consultas GET expiram após 15 segundos e oferecem nova tentativa. Escritas
+  não são repetidas automaticamente. Miniaturas reutilizam o fallback de imagem.
 - Formulário compartilhado: nome/categoria até 100 caracteres, descrição opcional
   até 5000 e preço decimal de zero a 99999999,99. Aceita vírgula ou ponto decimal
   e envia string com duas casas, sem arredondar a entrada.
 - Uma imagem principal, com prévia e validação de MIME/tamanho no cliente.
   A verificação real do conteúdo e de 25 megapixels permanece no backend.
-- Cadastro e edição retornam à lista com mensagem de sucesso.
+- Cadastro retorna à primeira página, onde aparecem os itens novos; edição e
+  cancelamento retornam à página de origem. Salvamentos exibem mensagem de sucesso.
 - A edição usa duas operações existentes: primeiro os dados, depois a imagem.
   Se a segunda falhar, o formulário permanece preenchido e informa que os dados
   já foram salvos. Não anuncia sucesso completo nesse caso.
@@ -85,6 +97,11 @@ Atualizados em `api`:
 - `tests/auth.test.js`: acesso direto e `noindex` das novas páginas.
 
 ## Validação
+
+Revisão em 22/11/2026: 64 testes React e 60 da API aprovados, incluindo paginação
+com 0/1/5/20/21/40/41 itens, histórico, edição e retorno, URLs inválidas e consultas
+expiradas. Build, lint e Chrome headless com dados em memória aprovados. Os
+resultados abaixo correspondem à implementação original.
 
 - `npm run build --prefix frontend/vitrine`: passou.
 - `npm run lint --prefix frontend/vitrine`: passou.

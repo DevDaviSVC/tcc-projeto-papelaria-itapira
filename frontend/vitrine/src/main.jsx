@@ -4,7 +4,10 @@ import { BrowserRouter } from 'react-router-dom';
 import App from './App.jsx';
 import './index.css';
 
-const app = <StrictMode><BrowserRouter><App /></BrowserRouter></StrictMode>;
+const dataElement = document.getElementById('initial-catalog');
+const initialData = dataElement ? JSON.parse(dataElement.textContent) : undefined;
+const app = <StrictMode><BrowserRouter><App initialData={initialData} /></BrowserRouter></StrictMode>;
 const root = document.getElementById('root');
-if (root.hasChildNodes() && !window.location.search) hydrateRoot(root, app);
+const matchesPrerender = !window.location.search && root.dataset.renderedPath === window.location.pathname.replace(/\/$/, '');
+if (root.hasChildNodes() && (initialData || matchesPrerender)) hydrateRoot(root, app);
 else createRoot(root).render(app);

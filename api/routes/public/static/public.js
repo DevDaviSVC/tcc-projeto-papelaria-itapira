@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { checkDatabaseConnection } from '../../../config/database.js';
 import productModel from '../../../models/productModel.js';
 import { productId } from '../../../utils/productValidation.js';
-import { productHtml, sitemapXml } from '../../../services/publicPages.js';
+import { productHtml, showcaseHtml, sitemapXml } from '../../../services/publicPages.js';
 
 const router = express.Router();
 const publicDirectory = fileURLToPath(new URL('../../../public/', import.meta.url));
@@ -60,13 +60,19 @@ router.get(['/login', '/admin', '/admin/new', '/admin/catalog', '/admin/catalog/
   res.set('Cache-Control', 'no-store');
   sendBuildFile(res, next, `pages${req.path.replace(/\/$/, '')}.html`);
 });
-router.get('/vitrine', (req, res, next) => {
+router.get('/vitrine', async (req, res, next) => {
   res.set('Cache-Control', 'no-store');
-  sendBuildFile(res, next, 'pages/vitrine.html');
+  try { res.type('html').send(await showcaseHtml(req.originalUrl)); }
+  catch (error) {
+    console.error('CATALOG_PAGE_UNAVAILABLE', error.code || 'INTERNAL_ERROR');
+    res.set('X-Robots-Tag', 'noindex').set('Retry-After', '60');
+    sendBuildFile(res, next, 'pages/vitrine.html', 503);
+  }
 });
 // Only the editor UI uses this shell; /admin/products remains the protected API.
 router.get('/admin/catalog/:id/edit', (req, res, next) => {
   res.set('X-Robots-Tag', 'noindex, nofollow').set('Cache-Control', 'no-store');
+  try { productId(req.params.id); } catch { return sendNotFound(req, res, next); }
   sendBuildFile(res, next, 'pages/admin/catalog.html');
 });
 router.get('/product/:id', async (req, res, next) => {
@@ -76,7 +82,7 @@ router.get('/product/:id', async (req, res, next) => {
   try {
     const product = await productModel.findById(id);
     if (!product) return sendNotFound(req, res, next);
-    res.type('html').send(await productHtml(product));
+    res.type('html').send(await productHtml(product, req.originalUrl));
   } catch (error) {
     console.error('PRODUCT_PAGE_UNAVAILABLE', error.code || 'INTERNAL_ERROR');
     res.set('X-Robots-Tag', 'noindex').set('Retry-After', '60');

@@ -5,15 +5,22 @@ async function request(path, { method = 'GET', body, signal } = {}) {
   if (method !== 'GET') headers.Authorization = `Bearer ${getToken()}`;
   if (body && !(body instanceof FormData)) headers['Content-Type'] = 'application/json';
   let response;
+  let data;
+  const requestSignal = method === 'GET'
+    ? AbortSignal.any([...(signal ? [signal] : []), AbortSignal.timeout(15000)]) : signal;
   try {
-    response = await fetch(path, { method, headers, signal, cache: 'no-store',
+    response = await fetch(path, { method, headers, signal: requestSignal, cache: 'no-store',
       body: body instanceof FormData ? body : body ? JSON.stringify(body) : undefined });
+    data = await response.json().catch(error => {
+      if (requestSignal?.aborted) throw error;
+      return {};
+    });
   } catch (error) {
+    if (!signal?.aborted && requestSignal?.aborted) throw new Error('O servidor demorou para responder. Tente novamente.');
     if (error.name === 'AbortError') throw error;
     throw new Error('Não foi possível conectar ao servidor. Confira sua conexão e tente novamente.');
   }
   if (response.status === 401) clearToken();
-  const data = await response.json().catch(() => ({}));
   if (!response.ok) {
     const message = response.status === 401 ? 'Sua sessão expirou. Entre novamente.'
       : response.status === 403 ? 'Você não tem permissão para gerenciar produtos.'
