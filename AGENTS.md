@@ -155,7 +155,7 @@ A aplicação React deve ser utilizada somente nas áreas dinâmicas do sistema,
 Essas páginas devem ser acessíveis através de rotas específicas do servidor, como:
 
 - `/vitrine`
-- `/produto/:id`
+- `/product/:id` (rota canônica atual; preserve o acesso direto e links existentes)
 - `/admin`
 
 O React Router é responsável pela navegação interna dessas páginas.

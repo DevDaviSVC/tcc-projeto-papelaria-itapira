@@ -3,8 +3,9 @@
 ## Antes de publicar
 
 1. Confira o projeto ativo no Supabase, em **Connect → Session pooler**.
-2. Execute o procedimento `api/sql/admin-roles.sql` no SQL Editor. Ele preserva
-   as contas e hashes. Se houver mais de uma conta e nenhum OWNER, preencha
+2. Verifique `public.admins` e confirme exatamente um OWNER. Execute o procedimento
+   `api/sql/admin-roles.sql` somente se o schema/roles estiverem pendentes; ele
+   preserva contas e hashes. Se houver mais de uma conta e nenhum OWNER, preencha
    `app.owner_id` com o ID do proprietário existente antes de executar.
 3. Configure as variáveis e execute `npm run db:check --prefix api`.
 4. Publique esta versão somente após confirmar a coluna `role` e um único OWNER.
@@ -69,7 +70,8 @@ Não desative a validação TLS. A URL não deve conter parâmetros como `ssl=fa
 
 Variáveis opcionais do frontend: `VITE_SITE_URL`, `VITE_WHATSAPP_NUMBER`.
 `RENDER_EXTERNAL_URL` é usada automaticamente como origem pública do SEO quando
-`VITE_SITE_URL` não foi definida. Ao alterar variáveis `VITE_*`, refaça o build.
+`VITE_SITE_URL` não foi definida; Render disponibiliza essa variável no build e
+em runtime. Ao alterar variáveis `VITE_*`, refaça o build.
 `VITE_API_TARGET` pertence somente ao desenvolvimento.
 
 O Blueprint define `VITE_WHATSAPP_NUMBER` com o número oficial informado pela
@@ -114,9 +116,10 @@ converte JPEG/PNG/WebP para WebP; o PostgreSQL guarda a URL, não os bytes.
 O cadastro exige uma imagem principal. Para conferir o fluxo sem dados de
 produção, use as suítes automatizadas: elas simulam o Storage e cobrem imagem
 ausente/inválida, falha de upload, falha na gravação do produto e limpeza do
-arquivo. A confirmação de um upload real e de sua URL pública depende de uma
-conta Supabase autorizada; faça-a em ambiente controlado antes de cadastrar
-produtos reais. Não execute comandos de teste integrados em banco de produção.
+arquivo. Uma imagem já existente foi lida pela URL pública com HTTP 200 e
+`image/webp`; isso confirma leitura desse objeto, não um novo upload integrado.
+Faça o teste ponta a ponta em ambiente controlado antes de cadastrar produtos
+reais. Não execute comandos de teste integrados em banco de produção.
 
 ## Verificação no painel e no navegador
 
@@ -162,9 +165,10 @@ implementados na API Node, não no Supabase Auth.
 
 ## Resultado desta validação
 
-- Build React e lint passaram; testes da API e do formulário passaram.
-- O SQL e o fluxo completo foram validados com PostgreSQL local, TLS e Express
-  em produção, incluindo o processo real `server.js`, sem Vite.
+- Em validação anterior, build React, lint e testes da API e do formulário passaram.
+- A validação anterior do SQL e do fluxo de autenticação/CRUD utilizou PostgreSQL
+  local, TLS e Express (`server.js`), sem Vite; não representa uma validação do
+  serviço Render atualmente publicado.
 - Após reativar o projeto Supabase, a conexão TLS e a leitura da tabela passaram.
   O SQL de papéis foi aplicado: há exatamente um OWNER e o índice único está válido.
   A conta existente manteve id, username, hash e data. RLS está habilitada, sem políticas.
@@ -172,32 +176,40 @@ implementados na API Node, não no Supabase Auth.
   Com JWT temporário de teste, `/admin/me` retornou OWNER e cadastro duplicado retornou
   409. Nenhuma conta de teste foi criada. O login válido com senha real deve ser
   conferido pelo proprietário, pois a senha atual não estava disponível localmente.
-- Não havia URL pública nem credenciais Render disponíveis no ambiente. Não foi
-  testada a rede do Render nem declarado que o serviço publicado está saudável.
+- Não há acesso ao painel/API do Render nem hostname público confirmado. O
+  hostname candidato derivado do Blueprint respondeu HTTP 404 em `/health`;
+  portanto, não foi possível verificar o serviço ativo, suas variáveis, logs,
+  saúde, autenticação ou realizar deploy.
 - O registro acima corresponde à etapa de autenticação. O CRUD e o catálogo
   público dinâmico foram implementados posteriormente. Confira o
   [README do frontend](frontend/vitrine/README.md) e a
   [preparação de produtos e Storage](api/PRODUCTS_API.md) antes de publicar.
-  O Blueprint agora declara URL, chave secreta e bucket do Storage. Em serviços
-  existentes confira as variáveis manualmente. Nenhum bucket é criado pelo build.
+  O Blueprint declara URL, chave secreta e bucket do Storage. Em serviços
+  existentes confira `SUPABASE_STORAGE_BUCKET=products` manualmente no painel.
+  Nenhum bucket é criado pelo build.
   Alterações de produtos aparecem em novas consultas, sem deploy.
 
-Antes da publicação definitiva, configure o domínio próprio em `VITE_SITE_URL`
-quando ele estiver disponível (ou confira `RENDER_EXTERNAL_URL`) e refaça o
-build. Confirme que `VITE_WHATSAPP_NUMBER` no serviço Render corresponde ao
+Antes da publicação definitiva, confirme no painel Render a URL pública do
+serviço e valide canonical, sitemap e metadados contra ela. O nome do Blueprint
+não confirma o hostname. Configure o domínio próprio em `VITE_SITE_URL` quando
+estiver disponível e refaça o build. Confirme que `VITE_WHATSAPP_NUMBER` no serviço Render corresponde ao
 número oficial informado e também refaça o build após qualquer ajuste. Confira
 HTML de `/vitrine` e `/product/:id` com JavaScript desabilitado,
 canonical/OG sem localhost, JSON-LD, sitemap e `noindex` de login/admin.
-O código foi validado localmente; isso não comprova rede, TLS, bucket ou saúde do
-serviço publicado. Confira uploads com um produto real autorizado e o contato
-da loja antes de divulgar. A ferramenta opcional `npm run test:browser --prefix api`
-usa exclusivamente dados em memória e não precisa ser executada no Render.
+O código foi validado localmente; isso não comprova a configuração do Render nem
+o upload pelo backend de produção. Uma URL pública de objeto no bucket `products`
+respondeu HTTP 200 com `image/webp`. Não foi possível verificar as políticas,
+limites ou variáveis do bucket no painel; upload novo integrado ao banco ainda
+depende de teste autorizado. Confira o contato da loja antes de divulgar. A
+ferramenta opcional `npm run test:browser --prefix api` usa exclusivamente dados
+em memória e não precisa ser executada no Render.
 
 O número de WhatsApp já está definido no Blueprint e no `.env.example` com o
 valor informado pela loja. Falta informar o domínio próprio, caso exista, e
 atualizar variáveis equivalentes no painel Render se o serviço não acompanhar
-o Blueprint. Não há credenciais de produção neste repositório; a verificação
-remota do bucket e o teste de upload real permanecem manuais.
+o Blueprint. Não há credenciais de produção neste repositório; a confirmação de
+`SUPABASE_STORAGE_BUCKET=products` no serviço ativo, configurações/políticas do
+bucket e o teste de upload real permanecem manuais.
 
 Referências oficiais: [conexão Supabase](https://supabase.com/docs/guides/database/connecting-to-postgres),
 [SSL no pg](https://node-postgres.com/features/ssl),

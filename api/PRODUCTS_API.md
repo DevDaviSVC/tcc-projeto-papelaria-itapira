@@ -1,12 +1,12 @@
 # API de produtos — etapa 1
 
-Atualização em 06/11/2026: após erro `42703` na integração administrativa,
-a inspeção do banco configurado confirmou a ausência de `products.category`.
-A migration `20261102234339_product_catalog_backend.sql` foi aplicada nesse banco.
-A consulta do model de produtos passou e RLS permaneceu habilitada. Nenhum produto
-foi criado, editado ou excluído nessa correção. As menções abaixo à migration
-remota pendente descrevem o estado anterior; Storage/upload remoto não foram
-validados por esta correção.
+Verificação somente leitura em 01/12/2026 no banco configurado para a API encontrou
+`products.category`, a constraint `products_price_range_check`, RLS habilitada e
+sem privilégios de leitura/uso para `anon` e `authenticated`. A relação
+`supabase_migrations.schema_migrations` não existe nesse banco; portanto, o estado
+do schema foi confirmado, mas não há histórico que comprove o registro da migration
+`20261102234339_product_catalog_backend.sql`. O teste público da URL de uma imagem
+retornou HTTP 200 e `image/webp`; um novo cadastro real integrado não foi executado.
 
 O cadastro está integrado ao formulário React em `/admin/catalog/new`; o banco é acessado
 exclusivamente pelo Express via `pg`, e o Supabase Storage guarda os arquivos. O catálogo
@@ -14,16 +14,12 @@ demonstrativo não é a fonte dos produtos da vitrine.
 
 ## Estrutura encontrada e migration
 
-A inspeção somente de leitura encontrou `public.products` com cinco registros e as colunas:
-`id serial`, `name varchar(100)`, `description text`, `price numeric(10,2)`, `image text`,
-`created_at timestamp` e `updated_at timestamp`. Não havia categoria nem buckets de Storage.
-RLS estava habilitada e não havia políticas em `products` ou `storage.objects`.
-
-Antes de publicar o backend, aplique
-[`20261102234339_product_catalog_backend.sql`](../supabase/migrations/20261102234339_product_catalog_backend.sql)
-no banco correto, pelo fluxo de migrations ou SQL Editor. Não use `db reset` em produção.
-A migration foi criada com o CLI e validada em PostgreSQL local isolado; **não foi aplicada
-ao Supabase remoto nesta etapa**.
+O banco consultado possui os efeitos de schema e segurança esperados da migration.
+Como não há tabela de histórico, isso não comprova que a migration tenha sido
+registrada pelo CLI nem confirma que esse banco é o mesmo vinculado ao Render.
+Antes de qualquer aplicação em outro ambiente, compare o schema e os grants com
+[`20261102234339_product_catalog_backend.sql`](../supabase/migrations/20261102234339_product_catalog_backend.sql).
+Não use `db reset` nem reaplique alterações em produção sem confirmar o ambiente.
 
 Ela adiciona somente `category varchar(100)` como coluna nullable, preservando todos os registros,
 IDs, URLs e valores. Os registros anteriores continuam com categoria nula até uma edição.
@@ -214,14 +210,15 @@ nem outro processo. Não omita dependências opcionais do npm, pois incluem o bi
 O Blueprint e os comandos de execução permanecem os descritos em `DEPLOY.md`; a interface
 React usa o mesmo endpoint autenticado da API e não acessa o PostgreSQL ou Storage diretamente.
 
-Validação histórica desta etapa: 51 testes passaram; integração com PostgreSQL 18 local/TLS passou.
-O Supabase remoto foi apenas inspecionado. Bucket e upload remoto dependem das variáveis
-acima e não foram validados com credenciais reais. Não foi executado build do React nesta etapa.
+Validação local mais recente: 61 testes da API, 68 do frontend, lint e build passaram.
+Os fluxos administrativos/Storage automatizados usam mocks. O schema do banco configurado
+foi consultado somente em leitura; o upload novo integrado não foi executado. Uma imagem já
+armazenada foi lida pela URL pública (HTTP 200, `image/webp`).
 
-`npm audit` também apontou oito alertas nas dependências anteriores (incluindo transitivas de
-Express/nodemon). As três dependências novas não apresentam alertas na verificação final após
-selecionar Sharp 0.35.5. Não foi aplicado `audit fix --force` nem alterada autenticação para
-resolver alertas fora deste escopo; revisar essas atualizações separadamente antes da publicação.
+Uma tentativa atual de `npm audit` falhou porque a conexão com o registry não validou o
+certificado TLS; nenhum `audit fix` ou atualização automática foi executado. Uma verificação
+anterior registrou alertas transitivos, que precisam ser reavaliados quando a consulta ao
+registry puder ser feita com TLS confiável.
 
 Referências oficiais: [upload](https://supabase.com/docs/guides/storage/uploads/standard-uploads),
 [controle de acesso](https://supabase.com/docs/guides/storage/security/access-control),
@@ -237,8 +234,7 @@ impede envios repetidos. A criação exige uma imagem; edição sem novo arquivo
 atual. O componente público de imagem usa a URL persistida e apresenta fallback quando ela
 falha. API e Storage são exercitados com mocks nos testes automatizados.
 
-Nesta revisão, passaram 60 testes da API, 66 testes do frontend, lint e build React. Nenhum
-produto foi criado e nenhum objeto foi gravado no Supabase. A validação de upload contra o
-bucket real e o carregamento de uma URL pública continuam dependendo de conectividade e
-credenciais autorizadas no ambiente de homologação; o build e as suítes simuladas não provam
-que o bucket remoto está configurado.
+Nesta revisão, passaram 61 testes da API, 68 testes do frontend, lint e build React. Nenhum
+produto foi criado e nenhum objeto foi gravado no Supabase. Uma imagem já existente foi
+carregada pela URL pública com HTTP 200 e `image/webp`; isso não confirma upload novo, limite
+de tamanho/MIME do bucket nem persistência ponta a ponta no ambiente Render.
