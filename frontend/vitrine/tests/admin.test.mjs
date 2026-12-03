@@ -26,3 +26,14 @@ test('painel oferece link apenas para OWNER e formulário fica na página exclus
     assert.equal(getMetadata('/admin/new', { products: [] }).noindex, true);
   } finally { await server.close(); }
 });
+
+test('página 404 explica o erro e oferece retorno à home e à vitrine', async () => {
+  const server = await createServer({ root: fileURLToPath(new URL('../', import.meta.url)), optimizeDeps: { noDiscovery: true, include: [] }, server: { middlewareMode: true }, appType: 'custom' });
+  try {
+    const { default: NotFound } = await server.ssrLoadModule('/src/pages/NotFound.jsx');
+    const markup = renderToStaticMarkup(React.createElement(StaticRouter, { location: '/missing-route' }, React.createElement(NotFound)));
+    assert.match(markup, /Página não encontrada/);
+    assert.match(markup, /href="\/"[^>]*>Voltar ao início/);
+    assert.match(markup, /href="\/vitrine"[^>]*>Ver os produtos/);
+  } finally { await server.close(); }
+});

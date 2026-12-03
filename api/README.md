@@ -156,6 +156,26 @@ O pool limita-se a cinco conexões por processo, usa timeouts e valida o certifi
 TLS. Parâmetros da URL não podem desativar SSL nem substituir `DB_SSL_CA_PATH`.
 Use o Session pooler na porta 5432 para o backend persistente no Render.
 
+## Rotas inexistentes e erros 404
+
+As rotas React conhecidas são servidas pelo Express e podem ser abertas diretamente.
+Uma navegação HTML (`GET`/`HEAD` com `Accept: text/html`) para uma rota pública
+desconhecida recebe `frontend/vitrine/dist/pages/404.html` com HTTP 404, `noindex`
+e links para a home e a vitrine. `/product/:id` inválido ou inexistente usa essa
+mesma página e status.
+
+O frontend e a API são same-origin em produção; no desenvolvimento, o Vite usa
+proxy para o Express. Por isso, a API não habilita CORS global. O cabeçalho padrão
+`X-Powered-By` do Express também está desativado.
+
+O fallback não atende `/auth`, `/admin`, `/products`, `/health`, caminhos de assets
+(`/assets`, `/app-assets`, `/css`, `/fonts`, `/js`) nem URLs com extensão. Rotas
+inexistentes nesses espaços retornam HTTP 404 JSON `{ "error": "Recurso não encontrado" }`.
+Rotas administrativas existentes exigem token e retornam 401 quando ele falta;
+uma rota inexistente, inclusive sob `/admin`, continua sendo 404.
+IDs malformados na API de produtos retornam 400 e produtos inexistentes retornam
+404 JSON. Assim, uma imagem, script ou endpoint ausente nunca recebe o app shell.
+
 ## Testes
 
 Execute primeiro `npm run build` em `frontend/vitrine`, depois `npm test` em `api`.

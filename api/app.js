@@ -1,5 +1,4 @@
 import express from "express";
-import cors from "cors";
 import path from "path";
 
 import { fileURLToPath } from 'url';
@@ -9,7 +8,6 @@ const __dirname = path.dirname(__filename);
 
 // Importando rotas
 import adminRoutes from "./routes/admin/admin.js";
-import authenticateAdmin from "./middlewares/authMiddleware.js";
 import publicRoutes, { sendNotFound } from "./routes/public/static/public.js";
 import authRoutes from "./routes/auth/auth.js";
 import productRoutes from './routes/public/products.js';
@@ -17,9 +15,9 @@ import HttpError from './utils/httpError.js';
 
 // Instanciando servidor express
 const app = express();
+app.disable('x-powered-by');
 
 // Middlewares
-app.use(cors());
 app.use(express.json({ limit: "16kb" }));
 app.use(['/products', '/auth', '/admin'], (req, res, next) => {
     res.set('X-Robots-Tag', 'noindex');
@@ -37,12 +35,29 @@ app.use("/", publicRoutes);
 app.use("/auth", authRoutes);
 app.use('/products', productRoutes);
 
-app.use("/admin", authenticateAdmin, adminRoutes);
+app.use("/admin", adminRoutes);
 
-// Não entregar HTML para endpoints ou arquivos inexistentes.
+function acceptsHtmlNavigation(req) {
+    const accept = req.get('Accept') || '';
+    return ['GET', 'HEAD'].includes(req.method) &&
+        /(?:^|,)\s*text\/html(?:\s*;|\s*,|\s*$)/i.test(accept);
+}
+
+function isApiRequest(req) {
+    return ['/auth', '/admin', '/products', '/health'].some(prefix =>
+        req.path === prefix || req.path.startsWith(`${prefix}/`));
+}
+
+function isStaticResourceRequest(req) {
+    return path.extname(req.path) !== '' ||
+        ['/assets', '/app-assets', '/css', '/fonts', '/js'].some(prefix =>
+            req.path === prefix || req.path.startsWith(`${prefix}/`));
+}
+
+// Navegações públicas desconhecidas recebem a página React 404 com status 404.
+// APIs e recursos estáticos continuam com respostas próprias e nunca recebem o app shell.
 app.use((req, res, next) => {
-    if (req.method === 'GET' && req.accepts('html') && !path.extname(req.path) &&
-        /^\/(vitrine|product|login)(\/|$)/.test(req.path)) {
+    if (acceptsHtmlNavigation(req) && !isApiRequest(req) && !isStaticResourceRequest(req)) {
         return sendNotFound(req, res, next);
     }
     res.set('X-Robots-Tag', 'noindex').status(404).json({ error: 'Recurso não encontrado' });

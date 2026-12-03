@@ -62,6 +62,8 @@ test("Express entrega landing, assets e rotas React sem interceptar a API", asyn
     const home = await fetch(baseUrl);
     assert.equal(home.status, 200);
     assert.match(await home.text(), /heroSlideshow/);
+    assert.equal(home.headers.get('x-powered-by'), null);
+    assert.equal(home.headers.get('access-control-allow-origin'), null);
     for (const asset of ['/css/site.css', '/js/home.js', '/js/home-products.js']) {
         assert.equal((await fetch(baseUrl + asset)).status, 200);
     }
@@ -78,13 +80,37 @@ test("Express entrega landing, assets e rotas React sem interceptar a API", asyn
     assert.equal((await fetch(`${baseUrl}/app-assets/nonexistent.js`)).status, 404);
     assert.equal((await me()).status, 401);
     assert.equal((await fetch(`${baseUrl}/admin/products`)).status, 401);
-    for (const route of ['/unknown', '/auth/unknown', '/app-assets/missing.js', '/assets/missing']) {
+    const unknownPage = await fetch(`${baseUrl}/unknown?source=external`, { headers: { Accept: 'text/html' } });
+    assert.equal(unknownPage.status, 404);
+    assert.match(unknownPage.headers.get('content-type'), /text\/html/);
+    assert.match(await unknownPage.text(), /Página não encontrada/);
+    assert.match(unknownPage.headers.get('x-robots-tag'), /noindex/);
+
+    for (const route of ['/auth/unknown', '/app-assets/missing.js', '/assets/missing']) {
         const response = await fetch(baseUrl + route, { headers: { Accept: 'text/html' } });
         assert.equal(response.status, 404, route);
         assert.match(response.headers.get('content-type'), /application\/json/, route);
         assert.doesNotMatch(await response.text(), /id="root"/, route);
     }
-    const reactNotFound = await fetch(`${baseUrl}/vitrine/unknown`);
+    const unknownApiWithoutHtmlPreference = await fetch(`${baseUrl}/unknown`);
+    assert.equal(unknownApiWithoutHtmlPreference.status, 404);
+    assert.match(unknownApiWithoutHtmlPreference.headers.get('content-type'), /application\/json/);
+    assert.deepEqual(await unknownApiWithoutHtmlPreference.json(), { error: 'Recurso não encontrado' });
+    for (const route of ['/auth/login/extra', '/products/1/extra', '/health/extra']) {
+        const response = await fetch(baseUrl + route, { headers: { Accept: 'text/html' } });
+        assert.equal(response.status, 404, route);
+        assert.deepEqual(await response.json(), { error: 'Recurso não encontrado' });
+    }
+    const unknownAdminPage = await fetch(`${baseUrl}/admin/unknown`, { headers: { Accept: 'text/html' } });
+    assert.equal(unknownAdminPage.status, 404);
+    assert.match(unknownAdminPage.headers.get('content-type'), /application\/json/);
+    assert.deepEqual(await unknownAdminPage.json(), { error: 'Recurso não encontrado' });
+    const unknownAdminApi = await fetch(`${baseUrl}/admin/unknown`, {
+        headers: { Accept: 'text/html', Authorization: `Bearer ${sign()}` },
+    });
+    assert.equal(unknownAdminApi.status, 404);
+    assert.deepEqual(await unknownAdminApi.json(), { error: 'Recurso não encontrado' });
+    const reactNotFound = await fetch(`${baseUrl}/vitrine/unknown`, { headers: { Accept: 'text/html' } });
     assert.equal(reactNotFound.status, 404);
     assert.match(await reactNotFound.text(), /id="root"/);
 });

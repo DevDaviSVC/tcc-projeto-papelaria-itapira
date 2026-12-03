@@ -164,6 +164,17 @@ for (const accountRole of ['OWNER', 'ADMIN']) test(`${accountRole}: login, cadas
   assert.equal(rows.length, 0);
 });
 
+test('resposta não JSON no login exibe erro legível e não cria sessão', async () => {
+  override = path => path === '/auth/login'
+    ? new Response('<html>indisponível</html>', { status: 502, headers: { 'Content-Type': 'text/html' } })
+    : null;
+  await mount('/login', false);
+  await fill('#username', 'test-user'); await fill('#password', 'test-password'); await submit();
+  assert.match(text(), /Não foi possível entrar/);
+  assert.doesNotMatch(text(), /Unexpected token|SyntaxError/);
+  assert.equal(sessionStorage.getItem('papelaria_admin_token'), null);
+});
+
 test('formulário pré-visualiza, remove e valida a imagem antes do envio', async () => {
   await mount('/admin/catalog/new');
   const selected = image();
